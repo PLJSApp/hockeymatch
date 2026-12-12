@@ -91,7 +91,7 @@ function render() {
   const score = M.currentScore(m);
   const finished = M.isMatchFinished(m);
   const notStarted = M.isNotStarted(m) && !m.events.length;
-  const clock = `${M.periodLabel(m)} · ${M.formatMMSS(M.displayedSeconds(m, now))}`;
+  const clock = `${M.periodLabel(m)} · ${M.formatMMSS(M.clockSeconds(m, now, s.countdown !== false))}`;
 
   let status;
   if (finished) status = '<span class="sv-status done">Terminé</span>';
@@ -103,7 +103,7 @@ function render() {
   const clockHtml = notStarted ? '' : `
     <div class="sv-clock ${finished ? 'done' : m.clockIsRunning ? 'live' : 'pause'}">
       <span class="sv-clock-period">${finished ? 'Fin' : M.periodLabel(m)}</span>
-      ${finished ? '' : `<span class="sv-clock-time num">${M.formatMMSS(M.displayedSeconds(m, now))}</span>`}
+      ${finished ? '' : `<span class="sv-clock-time num">${M.formatMMSS(M.clockSeconds(m, now, s.countdown !== false))}</span>`}
     </div>`;
 
   const pool = m.info?.pool ? m.info.pool.replace(/ (Indoor|Outdoor) - /, ' ').replace(/ - /g, ' ') : '';

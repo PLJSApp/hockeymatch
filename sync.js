@@ -29,7 +29,7 @@ export const state = {
   liveJoined: false,
 };
 
-let hooks = { getMatches: () => [], setMatches: () => {}, persist: () => {}, getPcEnd: () => null, onRemoteChange: () => {} };
+let hooks = { getMatches: () => [], setMatches: () => {}, persist: () => {}, getPcEnd: () => null, getCountdown: () => true, onRemoteChange: () => {} };
 const listeners = new Set();
 const dirty = new Set(loadIds(DIRTY_KEY));
 const deleted = new Set(loadIds(DELETED_KEY));
@@ -196,7 +196,7 @@ export async function push() {
 }
 
 async function pushShare(m) {
-  const snapshot = M.publicSnapshot(m, { pcEnd: hooks.getPcEnd(m.id) });
+  const snapshot = M.publicSnapshot(m, { pcEnd: hooks.getPcEnd(m.id), countdown: hooks.getCountdown() });
   const { error } = await sb.from('shares').upsert({
     token: m.share.token,
     match_id: m.id,
@@ -310,7 +310,7 @@ function reopenLive() {
 
 function broadcast(m) {
   if (!live || !live.joined) return;
-  const snapshot = M.publicSnapshot(m, { pcEnd: hooks.getPcEnd(m.id) });
+  const snapshot = M.publicSnapshot(m, { pcEnd: hooks.getPcEnd(m.id), countdown: hooks.getCountdown() });
   Promise.resolve(live.channel.send({ type: 'broadcast', event: m.share.enabled ? 'snap' : 'stop', payload: snapshot }))
     .catch(() => {});
 }

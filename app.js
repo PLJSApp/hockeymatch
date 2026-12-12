@@ -13,6 +13,16 @@ const toastEl = document.getElementById('toast');
 
 let matches = M.loadMatches();
 
+// Réglages de l'appli (sur cet appareil)
+const PREFS_KEY = 'hmm.prefs.v1';
+const prefs = (() => {
+  try { return { countdown: true, ...(JSON.parse(localStorage.getItem(PREFS_KEY)) || {}) }; } catch { return { countdown: true }; }
+})();
+function savePrefs() {
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { /* rien */ }
+}
+const clockText = (m, now = Date.now()) => M.formatMMSS(M.clockSeconds(m, now, prefs.countdown));
+
 const ui = {
   route: { view: 'home' },
   sheet: null,          // feuille ouverte : { kind, ... }
@@ -53,6 +63,7 @@ function toast(msg) {
 }
 
 const ICON = {
+  pencil: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
   back: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
   plus: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
   share: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v13"/></svg>',
@@ -131,6 +142,7 @@ function parseRoute() {
   const h = location.hash || '#/';
   if (h.startsWith('#/match/')) return { view: 'live', id: decodeURIComponent(h.slice(8)) };
   if (h === '#/new') return { view: 'new' };
+  if (h.startsWith('#/edit/')) return { view: 'new', editId: decodeURIComponent(h.slice(7)) };
   if (h === '#/compte') return { view: 'account' };
   return { view: 'home' };
 }
@@ -145,7 +157,11 @@ function onRoute() {
   ui.route = parseRoute();
   ui.sheet = null;
   if (ui.route.view === 'live' && !currentMatch()) { go('#/'); return; }
-  if (ui.route.view === 'new' && !ui.draft) ui.draft = M.newMatchDraft();
+  if (ui.route.view === 'new' && ui.route.editId) {
+    const m = matches.find((x) => x.id === ui.route.editId);
+    if (!m) { go('#/'); return; }
+    if (ui.draft?.editId !== m.id) ui.draft = M.draftFromMatch(m);
+  } else if (ui.route.view === 'new' && (!ui.draft || ui.draft.editId)) ui.draft = M.newMatchDraft();
   render();
   if (ui.route.view === 'live') enterLive();
   window.scrollTo(0, 0);
@@ -178,7 +194,7 @@ function homeView() {
     let status;
     if (M.isMatchFinished(m)) status = 'Terminé';
     else if (M.isNotStarted(m)) status = 'Non commencé';
-    else status = `${M.periodLabel(m)} ${M.formatMMSS(M.displayedSeconds(m))}`;
+    else status = `${M.periodLabel(m)} ${clockText(m)}`;
     const date = m.info?.date
       ? `${Cal.dayLabel(m.info.date)}${m.info.time ? ' · ' + m.info.time : ''} · ${m.info.pool.replace(/ (Indoor|Outdoor)/, '')}`
       : new Date(m.createdAt).toLocaleString('fr-BE', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -205,42 +221,49 @@ function homeView() {
 
 // MARK: - Écran Nouveau match
 
+function editedMatch() {
+  return ui.draft?.editId ? matches.find((x) => x.id === ui.draft.editId) : null;
+}
+
 function newMatchView() {
   const d = ui.draft;
+  const em = editedMatch();
+  const locked = em ? M.hasStarted(em) : false;
   return `
     <div class="topbar">
       <div class="side"><button class="linkbtn" data-action="cancel-new">Annuler</button></div>
-      <h1>Nouveau match</h1>
-      <div class="side right"><button class="linkbtn bold" id="create-btn" data-action="create" ${M.draftIsValid(d) ? '' : 'disabled'}>Créer</button></div>
+      <h1>${em ? 'Modifier le match' : 'Nouveau match'}</h1>
+      <div class="side right"><button class="linkbtn bold" id="create-btn" data-action="create" ${M.draftIsValid(d) ? '' : 'disabled'}>${em ? 'Enregistrer' : 'Créer'}</button></div>
     </div>
 
-    <button class="btn outline block import-btn" data-action="cal-open">${ICON.calendar} Choisir dans le calendrier hockey.be</button>
+    ${em ? '' : `<button class="btn outline block import-btn" data-action="cal-open">${ICON.calendar} Choisir dans le calendrier hockey.be</button>`}
     ${d.info ? `
       <div class="panel info-card">
         <div class="info-teams">${logoImg(d.info.logoA)}<b>${esc(d.teamAName)}</b><span class="hint">vs</span><b>${esc(d.teamBName)}</b>${logoImg(d.info.logoB)}</div>
         <span class="hint">${esc(Cal.dayLabel(d.info.date))} · ${esc(d.info.time)}</span>
         <span class="hint">${esc(d.info.pool)}</span>
         ${d.info.venue ? `<span class="hint">${esc(d.info.venue)}</span>` : ''}
-        <button class="linkbtn" style="align-self:flex-start;padding:0" data-action="draft-clear-info">Délier du calendrier (garder les équipes)</button>
+        ${em ? '' : '<button class="linkbtn" style="align-self:flex-start;padding:0" data-action="draft-clear-info">Délier du calendrier (garder les équipes)</button>'}
       </div>` : ''}
 
     <div class="section">
       <div class="section-title">Format</div>
-      <div class="panel">
+      <div class="panel ${locked ? 'locked' : ''}">
+        ${locked ? '<div class="hint" style="color:var(--orange-text)">Format verrouillé : le match a commencé.</div>' : ''}
         <div class="hint">Outdoor</div>
         <div class="seg" role="group" aria-label="Formats outdoor">
-          ${M.OUTDOOR_FORMATS.map((k) => `<button data-action="set-format" data-v="${k}" class="${d.format === k ? 'on' : ''}">${M.FORMATS[k].label}</button>`).join('')}
+          ${M.OUTDOOR_FORMATS.map((k) => `<button data-action="set-format" data-v="${k}" class="${d.format === k ? 'on' : ''}" ${locked ? 'disabled' : ''}>${M.FORMATS[k].label}</button>`).join('')}
         </div>
         <div class="hint">Indoor</div>
         <div class="seg" role="group" aria-label="Formats indoor">
-          ${M.INDOOR_FORMATS.map((k) => `<button data-action="set-format" data-v="${k}" class="${d.format === k ? 'on' : ''}">${M.FORMATS[k].label}</button>`).join('')}
+          ${M.INDOOR_FORMATS.map((k) => `<button data-action="set-format" data-v="${k}" class="${d.format === k ? 'on' : ''}" ${locked ? 'disabled' : ''}>${M.FORMATS[k].label}</button>`).join('')}
         </div>
         <div class="hint">${esc(M.FORMATS[d.format].hint)} · vert ${M.formatMMSS(M.FORMATS[d.format].green)} · PC ${M.FORMATS[d.format].pc} s</div>
         <div class="stepper">
           <span class="val">Jaune par défaut : <b class="num" id="yellow-val">${M.formatMMSS(d.yellowDefaultSeconds)}</b></span>
           <span class="ctrl">
-            <button data-action="draft-yellow" data-d="-30" aria-label="Moins 30 secondes">−</button>
-            <button data-action="draft-yellow" data-d="30" aria-label="Plus 30 secondes">+</button>
+            <button data-action="draft-yellow" data-d="-30" aria-label="Moins 30 secondes" ${locked ? 'disabled' : ''}>−</button>
+            <button data-action="draft-yellow" data-d="30" aria-label="Plus 30 secondes" ${locked ? 'disabled' : ''}>+</button>
           </span>
         </div>
       </div>
@@ -260,10 +283,55 @@ function teamSection(key, label, name) {
         <input class="input" id="team-${key}" data-field="team${key}Name" value="${esc(name)}" placeholder="Nom équipe ${key}" autocomplete="off">
         <div class="hint">Couleur de l'équipe</div>
         <div class="swatches" id="swatches-${key}">${swatches(key)}</div>
-        <div class="hint"><b id="count-${key}">${ui.draft.selections[key].length}</b>/${M.MAX_PLAYERS} joueurs · tap = sélectionner · appui long = nom / rôle</div>
+        <div class="seg" role="group" aria-label="Mode de la grille">
+          <button data-action="grid-mode" data-team="${key}" data-v="pick" class="${namesMode(key) ? '' : 'on'}">Choisir les numéros</button>
+          <button data-action="grid-mode" data-team="${key}" data-v="names" class="${namesMode(key) ? 'on' : ''}">Noms et rôles</button>
+        </div>
+        <div class="hint" id="grid-hint-${key}">${gridHint(key)}</div>
         <div class="grid" id="grid-${key}">${gridCells(key)}</div>
       </div>
     </div>`;
+}
+
+const maxP = () => M.draftMaxPlayers(ui.draft);
+
+function markTouched(key) {
+  ui.draft.touched = { ...(ui.draft.touched || {}), [key]: true };
+}
+
+/// Reprend la composition du dernier match de l'équipe du même nom ; sinon numéros 1 à N.
+function applyRoster(key) {
+  const d = ui.draft;
+  const name = key === 'A' ? d.teamAName : d.teamBName;
+  const r = M.lastRoster(matches, name, d.editId);
+  d.rosterFrom = { ...(d.rosterFrom || {}) };
+  if (r) {
+    d.selections[key] = r.selections;
+    d.rosterFrom[key] = r.date;
+    markTouched(key);
+  } else if (!d.touched?.[key]) {
+    d.selections[key] = M.defaultSelections(maxP());
+    d.rosterFrom[key] = null;
+  }
+}
+
+function namesMode(key) {
+  return !!ui.draft?.namesMode?.[key];
+}
+
+function gridHint(key) {
+  const d = ui.draft;
+  const n = d.selections[key].length;
+  const max = maxP();
+  if (n > max && !d.editId) {
+    return `<span style="color:var(--red-text);font-weight:700"><b id="count-${key}">${n}</b>/${max} joueurs : retire ${n - max} joueur${n - max > 1 ? 's' : ''} (maximum ${max} sur la feuille de match).</span>`;
+  }
+  const from = d.rosterFrom?.[key]
+    ? `<span class="roster-note">Composition reprise du match du ${esc(d.rosterFrom[key].split('-').reverse().join('/'))}. <button class="linkbtn" style="min-height:0;padding:0;font-size:12px" data-action="roster-reset" data-team="${key}">Repartir des numéros 1 à ${max}</button></span><br>`
+    : '';
+  return from + (namesMode(key)
+    ? `<b id="count-${key}">${n}</b>/${maxP()} joueurs · touche un numéro pour lui donner un nom et un rôle (GK, capitaine)`
+    : `<b id="count-${key}">${n}</b>/${maxP()} joueurs · touche un numéro pour l'ajouter ou le retirer`);
 }
 
 function draftColors() {
@@ -286,7 +354,7 @@ function swatches(key) {
 
 function gridCells(key) {
   const sels = ui.draft.selections[key];
-  const cap = sels.length >= M.MAX_PLAYERS;
+  const cap = sels.length >= maxP();
   let html = '';
   for (let n = 1; n <= 99; n++) {
     const s = sels.find((x) => x.number === n);
@@ -303,8 +371,8 @@ function gridCells(key) {
 function refreshGrid(key) {
   const g = document.getElementById('grid-' + key);
   if (g) { const top = g.scrollTop; g.innerHTML = gridCells(key); g.scrollTop = top; }
-  const c = document.getElementById('count-' + key);
-  if (c) c.textContent = ui.draft.selections[key].length;
+  const h = document.getElementById('grid-hint-' + key);
+  if (h) h.innerHTML = gridHint(key);
   refreshCreateButton();
 }
 
@@ -316,9 +384,15 @@ function refreshCreateButton() {
 function toggleNumber(key, n) {
   const sels = ui.draft.selections[key];
   const i = sels.findIndex((x) => x.number === n);
+  const em = editedMatch();
+  if (i >= 0 && em && sels[i].id && M.usedPlayerIds(em).has(sels[i].id)) {
+    toast(`#${n} est déjà dans la timeline (but ou carton) : impossible de le retirer`);
+    return;
+  }
+  markTouched(key);
   if (i >= 0) sels.splice(i, 1);
   else {
-    if (sels.length >= M.MAX_PLAYERS) { toast(`Maximum ${M.MAX_PLAYERS} joueurs`); return; }
+    if (sels.length >= maxP()) { toast(`Maximum ${maxP()} joueurs`); return; }
     sels.push({ number: n, isGK: false, isCaptain: false, name: '' });
     sels.sort((a, b) => a.number - b.number);
   }
@@ -329,7 +403,7 @@ function openPlayerEditor(key, n) {
   const sels = ui.draft.selections[key];
   let s = sels.find((x) => x.number === n);
   if (!s) {
-    if (sels.length >= M.MAX_PLAYERS) { toast(`Maximum ${M.MAX_PLAYERS} joueurs`); return; }
+    if (sels.length >= maxP()) { toast(`Maximum ${maxP()} joueurs`); return; }
     s = { number: n, isGK: false, isCaptain: false, name: '' };
     sels.push(s);
     sels.sort((a, b) => a.number - b.number);
@@ -365,13 +439,25 @@ document.addEventListener('pointerup', (e) => {
   const same = e.target.closest('[data-num]') === press.cell;
   if (!press.fired && same) {
     const c = press.cell;
-    if (!c.classList.contains('off')) toggleNumber(c.dataset.team, Number(c.dataset.num));
-    else toast(`Maximum ${M.MAX_PLAYERS} joueurs`);
+    if (namesMode(c.dataset.team)) openPlayerEditor(c.dataset.team, Number(c.dataset.num));
+    else if (!c.classList.contains('off')) toggleNumber(c.dataset.team, Number(c.dataset.num));
+    else toast(`Maximum ${maxP()} joueurs`);
   }
   press = null;
 });
 document.addEventListener('pointercancel', () => { if (press) clearTimeout(press.timer); press = null; });
 document.addEventListener('contextmenu', (e) => { if (e.target.closest('[data-num]')) e.preventDefault(); });
+
+document.addEventListener('change', (e) => {
+  const f = e.target.dataset?.field;
+  if (!ui.draft || ui.draft.editId || (f !== 'teamAName' && f !== 'teamBName')) return;
+  const key = f === 'teamAName' ? 'A' : 'B';
+  if (ui.draft.touched?.[key] && !ui.draft.rosterFrom?.[key]) return; // composition déjà faite à la main
+  const before = ui.draft.rosterFrom?.[key];
+  applyRoster(key);
+  refreshGrid(key);
+  if (ui.draft.rosterFrom?.[key] && ui.draft.rosterFrom[key] !== before) toast('Composition reprise du dernier match de cette équipe');
+});
 
 document.addEventListener('input', (e) => {
   const f = e.target.dataset?.field;
@@ -498,10 +584,18 @@ function accountView() {
   return `
     <div class="topbar">
       <div class="side"><a class="linkbtn" href="#/">${ICON.back} Matchs</a></div>
-      <h1>Compte</h1>
+      <h1>Compte et réglages</h1>
       <div class="side right"></div>
     </div>
-    ${body}`;
+    ${body}
+    <div class="section-title">Réglages</div>
+    <div class="panel" style="padding:0;gap:0">
+      <button class="toggle-row" data-action="toggle-countdown" role="switch" aria-checked="${prefs.countdown}">
+        <span>Chrono en décompte<small class="hint" style="display:block;font-weight:500">${prefs.countdown ? 'Affiche le temps restant (15:00 → 00:00)' : 'Affiche le temps écoulé (00:00 → 15:00)'}</small></span>
+        <span class="switch ${prefs.countdown ? 'on' : ''}"></span>
+      </button>
+    </div>
+    <div class="hint" style="padding:0 4px">Les parents voient le chrono de la même façon que toi. Les temps de la timeline et du rapport restent en temps écoulé.</div>`;
 }
 
 async function accountSubmit(mode) {
@@ -589,12 +683,15 @@ function liveView(m) {
     <div class="topbar">
       <div class="side"><a class="iconbtn" href="#/" aria-label="Retour aux matchs">${ICON.back}</a></div>
       <span id="sync-pill" class="lv-status">${syncPill(m)}</span>
-      <div class="side right"><button class="iconbtn" data-action="share-match" aria-label="Partager le match">${ICON.share}</button></div>
+      <div class="side right">
+        <button class="iconbtn" data-action="edit-match" aria-label="Modifier le match (équipes, joueurs, noms)">${ICON.pencil}</button>
+        <button class="iconbtn" data-action="share-match" aria-label="Partager le match">${ICON.share}</button>
+      </div>
     </div>
 
     <div class="lv-clock">
       <div class="lv-clock-top"><span class="lv-period">${M.periodLabel(m)}</span><span class="lv-sub">${esc(sub)}</span></div>
-      <span class="lv-time num" id="clock">${M.formatMMSS(M.displayedSeconds(m))}</span>
+      <span class="lv-time num" id="clock">${clockText(m)}</span>
       <div class="lv-controls">
         <button class="lv-c-small" data-action="sec" data-d="-10" aria-label="Retirer 10 secondes">-10</button>
         <button class="lv-c-main" data-action="toggle-clock" ${finished ? 'disabled' : ''}>${m.clockIsRunning ? 'Pause' : 'Start'}</button>
@@ -671,7 +768,7 @@ function teamInfoHtml(m, key, now) {
 // sinon un tap en cours peut être perdu.
 function updateLiveDynamic(m, now) {
   const clock = document.getElementById('clock');
-  if (clock) clock.textContent = M.formatMMSS(M.displayedSeconds(m, now));
+  if (clock) clock.textContent = clockText(m, now);
 
   const banner = document.getElementById('pc-banner');
   if (banner) {
@@ -971,11 +1068,31 @@ const actions = {
   },
 
   // Nouveau match
-  'cancel-new': () => { ui.draft = null; go('#/'); },
+  'cancel-new': () => {
+    const id = ui.draft?.editId;
+    ui.draft = null;
+    go(id ? '#/match/' + encodeURIComponent(id) : '#/');
+  },
+  'grid-mode': (d) => {
+    ui.draft.namesMode = { ...(ui.draft.namesMode || {}), [d.team]: d.v === 'names' };
+    render();
+  },
+  'edit-match': () => {
+    const m = currentMatch();
+    ui.draft = M.draftFromMatch(m);
+    go('#/edit/' + encodeURIComponent(m.id));
+  },
   'set-format': (d) => {
     ui.draft.format = d.v;
     ui.draft.yellowDefaultSeconds = M.FORMATS[d.v].yellow;
+    for (const k of ['A', 'B']) if (!ui.draft.touched?.[k]) ui.draft.selections[k] = M.defaultSelections(maxP());
     render();
+  },
+  'roster-reset': (d) => {
+    ui.draft.selections[d.team] = M.defaultSelections(maxP());
+    ui.draft.rosterFrom = { ...(ui.draft.rosterFrom || {}), [d.team]: null };
+    ui.draft.touched = { ...(ui.draft.touched || {}), [d.team]: false };
+    refreshGrid(d.team);
   },
   'draft-clear-info': () => { ui.draft.info = null; render(); },
   'set-color': (d) => {
@@ -1008,9 +1125,13 @@ const actions = {
     dr.yellowDefaultSeconds = M.FORMATS[it.format].yellow;
     dr.info = { date: it.date, time: it.time, pool: it.pool, venue: it.venue, logoA: it.logoA, logoB: it.logoB, source: 'hockey.be' };
     dr.colors = null; // couleurs automatiques d'après les logos des clubs
+    dr.touched = { A: false, B: false };
+    applyRoster('A');
+    applyRoster('B');
     ui.sheet = null;
     render();
-    toast(`Format proposé : ${M.FORMATS[it.format].label}. Vérifie-le.`);
+    const reused = ['A', 'B'].filter((k) => dr.rosterFrom?.[k]).length;
+    toast(`Format proposé : ${M.FORMATS[it.format].label}. Vérifie-le.${reused ? ` Composition reprise pour ${reused} équipe${reused > 1 ? 's' : ''}.` : ''}`);
   },
   'draft-yellow': (d) => {
     ui.draft.yellowDefaultSeconds = Math.min(900, Math.max(60, ui.draft.yellowDefaultSeconds + Number(d.d)));
@@ -1018,6 +1139,15 @@ const actions = {
   },
   'create': () => {
     if (!M.draftIsValid(ui.draft)) return;
+    const em = editedMatch();
+    if (em) {
+      M.applyDraftToMatch(em, ui.draft, draftColors());
+      commit(em);
+      ui.draft = null;
+      toast('Match modifié');
+      go('#/match/' + encodeURIComponent(em.id));
+      return;
+    }
     ui.draft.colors = draftColors();
     const m = M.createMatchFromDraft(ui.draft);
     matches.push(m);
@@ -1034,6 +1164,7 @@ const actions = {
     if (isCaptain) sels.forEach((x) => { x.isCaptain = false; }); // un seul capitaine par équipe
     const p = sels.find((x) => x.number === s.number);
     if (p) { p.name = s.name.trim(); p.isGK = isGK; p.isCaptain = isCaptain; }
+    markTouched(s.key);
     ui.sheet = null;
     renderSheet();
     refreshGrid(s.key);
@@ -1047,7 +1178,20 @@ const actions = {
     commit(m);
     render();
   },
-  'sec': (d) => { const m = currentMatch(); M.addManualSeconds(m, Number(d.d)); commit(m); tick(); },
+  'sec': (d) => {
+    // Les boutons agissent sur le temps affiché : en décompte, +10 rend 10 s au temps restant
+    const m = currentMatch();
+    const delta = Number(d.d);
+    M.addManualSeconds(m, prefs.countdown ? -delta : delta);
+    commit(m);
+    tick();
+  },
+  'toggle-countdown': () => {
+    prefs.countdown = !prefs.countdown;
+    savePrefs();
+    render();
+    toast(prefs.countdown ? 'Chrono en décompte' : 'Chrono progressif');
+  },
   'next-period': () => {
     const m = currentMatch();
     if (M.nextPeriod(m)) {
@@ -1261,6 +1405,7 @@ Sync.init({
   setMatches: (list) => { matches = list; },
   persist: save,
   getPcEnd: (id) => (currentMatch()?.id === id && ui.pcEnd && ui.pcEnd > Date.now() ? ui.pcEnd : null),
+  getCountdown: () => prefs.countdown,
   onRemoteChange: () => {
     // Matchs reçus d'un autre appareil : on rafraîchit sans fermer une feuille ouverte
     if (ui.route.view === 'home') render();

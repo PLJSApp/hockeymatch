@@ -79,10 +79,28 @@ export function saveMatches(list) {
 
 // MARK: - Création
 
-export function defaultSelections() {
+export function defaultSelections(count = 16) {
   const result = [{ number: 1, isGK: true, isCaptain: false, name: '' }];
-  for (let n = 2; n <= 16; n++) result.push({ number: n, isGK: false, isCaptain: false, name: '' });
+  for (let n = 2; n <= count; n++) result.push({ number: n, isGK: false, isCaptain: false, name: '' });
   return result;
+}
+
+/// Nombre maximum de joueurs sur la feuille de match (règlements sportifs hockey.be 2026-2027) :
+/// indoor 12 ; outdoor 16, sauf U10 à U12, Gents et Ladies 12, et 35+ / 45+ 18.
+export function maxPlayers(format, pool = '') {
+  const f = FORMATS[format] || FORMATS.halves35;
+  if (f.indoor) return 12;
+  const head = (pool || '').split(' - ')[0];
+  if (/\b(35|45)\+/.test(head)) return 18;
+  const age = Number((head.match(/\bU(\d+)\b/) || [])[1] || 0);
+  if (age >= 10 && age <= 12) return 12;
+  if (/Ladies|Gentlem/i.test(head)) return 12;
+  if (!pool && format === 'halves25') return 12;
+  return 16;
+}
+
+export function draftMaxPlayers(d) {
+  return maxPlayers(d.format, d.info?.pool);
 }
 
 export function newMatchDraft() {
@@ -91,15 +109,41 @@ export function newMatchDraft() {
     teamBName: '',
     format: 'halves35',
     yellowDefaultSeconds: 300,
-    selections: { A: defaultSelections(), B: defaultSelections() },
+    selections: { A: defaultSelections(16), B: defaultSelections(16) },
+    touched: { A: false, B: false }, // composition modifiée à la main ou reprise d'un match précédent
+    rosterFrom: { A: null, B: null }, // date du match d'où vient la composition reprise
     info: null, // { date, time, pool, venue, logoA, logoB, source } si importé du calendrier
     colors: null, // { A, B } couleurs d'équipe choisies à la main (sinon calculées d'après les clubs)
   };
 }
 
 export function draftIsValid(d) {
+  const max = draftMaxPlayers(d);
+  const fits = d.editId || (d.selections.A.length <= max && d.selections.B.length <= max);
   return d.teamAName.trim() !== '' && d.teamBName.trim() !== ''
-    && d.selections.A.length > 0 && d.selections.B.length > 0;
+    && d.selections.A.length > 0 && d.selections.B.length > 0 && fits;
+}
+
+/// Composition de l'équipe du même nom lors de son dernier match (numéros, noms, rôles).
+export function lastRoster(matches, teamName, excludeId = null) {
+  const key = (teamName || '').trim().toLowerCase();
+  if (!key) return null;
+  let best = null;
+  for (const m of matches) {
+    if (m.id === excludeId) continue;
+    for (const team of [m.teamA, m.teamB]) {
+      if (team.name.trim().toLowerCase() !== key || !team.players.length) continue;
+      const when = m.info?.date ? Date.parse(m.info.date) : m.createdAt;
+      if (!best || when > best.when) best = { when, team, date: m.info?.date || null, createdAt: m.createdAt };
+    }
+  }
+  if (!best) return null;
+  return {
+    date: best.date || new Date(best.createdAt).toISOString().slice(0, 10),
+    selections: best.team.players
+      .map((p) => ({ number: p.number, isGK: !!p.isGK, isCaptain: !!p.isCaptain, name: p.name || '' }))
+      .sort((a, b) => a.number - b.number),
+  };
 }
 
 function buildTeam(name, selections) {
@@ -172,6 +216,56 @@ export function isLastPeriod(m) {
 
 export function isMatchFinished(m) {
   return isLastPeriod(m) && !m.clockIsRunning && m.clockAccumulatedSeconds >= periodDuration(m);
+}
+
+/// Temps affiché sur le chrono : décompte (temps restant) ou progressif (temps écoulé).
+export function clockSeconds(m, now = Date.now(), countdown = true) {
+  const shown = displayedSeconds(m, now);
+  return countdown ? periodDuration(m) - shown : shown;
+}
+
+/// Le match a-t-il commencé (chrono lancé, période passée ou événement saisi) ?
+export function hasStarted(m) {
+  return !isNotStarted(m) || m.events.some((e) => e.type !== 'periodStart');
+}
+
+/// Joueurs déjà présents dans la timeline (but, carton) : on ne peut pas les retirer de l'équipe.
+export function usedPlayerIds(m) {
+  return new Set(m.events.filter((e) => e.playerId).map((e) => e.playerId));
+}
+
+export function draftFromMatch(m) {
+  const sel = (team) => team.players
+    .map((p) => ({ id: p.id, number: p.number, isGK: !!p.isGK, isCaptain: !!p.isCaptain, name: p.name || '' }))
+    .sort((a, b) => a.number - b.number);
+  return {
+    editId: m.id,
+    teamAName: m.teamA.name,
+    teamBName: m.teamB.name,
+    format: m.format,
+    yellowDefaultSeconds: m.yellowDefaultSeconds,
+    selections: { A: sel(m.teamA), B: sel(m.teamB) },
+    touched: { A: true, B: true },
+    rosterFrom: { A: null, B: null },
+    info: m.info || null,
+    colors: m.colors ? { ...m.colors } : null,
+  };
+}
+
+/// Applique les modifications de l'écran « Modifier le match ». Les joueurs gardent leur identifiant.
+export function applyDraftToMatch(m, d, colors) {
+  const players = (selections) => [...selections]
+    .sort((a, b) => a.number - b.number)
+    .map((s) => ({ id: s.id || uuid(), number: s.number, name: (s.name || '').trim(), isGK: !!s.isGK, isCaptain: !!s.isCaptain }));
+  m.teamA.name = d.teamAName.trim();
+  m.teamB.name = d.teamBName.trim();
+  m.teamA.players = players(d.selections.A);
+  m.teamB.players = players(d.selections.B);
+  m.colors = colors;
+  if (!hasStarted(m)) {
+    m.format = d.format;
+    m.yellowDefaultSeconds = d.yellowDefaultSeconds;
+  }
 }
 
 export function isNotStarted(m) {
@@ -476,6 +570,7 @@ export function publicSnapshot(m, opts = {}) {
     clockIsRunning: m.clockIsRunning,
     clockStartedAt: m.clockStartedAt,
     pcEnd: showPC ? (opts.pcEnd ?? null) : null,
+    countdown: !!opts.countdown,
     colors: m.colors || null,
     info: m.info ? { date: m.info.date, time: m.info.time, pool: m.info.pool, venue: m.info.venue, logoA: m.info.logoA, logoB: m.info.logoB } : null,
     events: m.events
