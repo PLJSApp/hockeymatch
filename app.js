@@ -104,6 +104,16 @@ const Alerts = {
     navigator.vibrate?.([400, 200, 400, 200, 400]);
     toast('Fin de période');
   },
+  breakSoon() {
+    this.beep(990, 0, 0.3);
+    navigator.vibrate?.([200]);
+    toast('Reprise dans 30 s');
+  },
+  breakEnd() {
+    [0, 0.4, 0.8].forEach((t) => this.beep(1100, t, 0.3));
+    navigator.vibrate?.([300, 150, 300]);
+    toast('Fin de la pause');
+  },
   cardEnd() {
     [0, 0.25].forEach((t) => this.beep(1320, t, 0.15));
     navigator.vibrate?.([150, 100, 150]);
@@ -266,6 +276,13 @@ function newMatchView() {
             <button data-action="draft-yellow" data-d="30" aria-label="Plus 30 secondes" ${locked ? 'disabled' : ''}>+</button>
           </span>
         </div>
+        ${M.FORMATS[d.format].indoor
+          ? '<div class="hint">Pauses : 1 min entre les quarts, 3 min à la mi-temps.</div>'
+          : `<div class="hint">Mi-temps${d.format === 'quarters175' ? ' (2 min entre les autres quarts)' : ''}</div>
+        <div class="seg" role="group" aria-label="Durée de la mi-temps">
+          <button data-action="set-halftime" data-v="300" class="${(d.halftimeSeconds || 300) === 300 ? 'on' : ''}">5 min</button>
+          <button data-action="set-halftime" data-v="600" class="${d.halftimeSeconds === 600 ? 'on' : ''}">10 min (RBHA)</button>
+        </div>`}
       </div>
     </div>
 
@@ -689,7 +706,7 @@ function liveView(m) {
       </div>
     </div>
 
-    <div class="lv-clock">
+    ${M.isOnBreak(m) ? breakBlock(m) : `<div class="lv-clock">
       <div class="lv-clock-top"><span class="lv-period">${M.periodLabel(m)}</span><span class="lv-sub">${esc(sub)}</span></div>
       <span class="lv-time num" id="clock">${clockText(m)}</span>
       <div class="lv-controls">
@@ -698,7 +715,7 @@ function liveView(m) {
         <button class="lv-c-next" data-action="next-period" ${last ? 'disabled' : ''}>${last ? 'Fin' : 'Période +'}</button>
         <button class="lv-c-small" data-action="sec" data-d="10" aria-label="Ajouter 10 secondes">+10</button>
       </div>
-    </div>
+    </div>`}
 
     ${finished ? '<div class="banner-finished">Match terminé</div>' : ''}
 
@@ -766,7 +783,42 @@ function teamInfoHtml(m, key, now) {
 
 // Mise à jour légère (toutes les 250 ms) : on ne remplace jamais les boutons ici,
 // sinon un tap en cours peut être perdu.
+function shareTargetUrl(token) {
+  return ui.shareTarget === 'board' ? Sync.boardUrl(token) : Sync.shareUrl(token);
+}
+
+function breakText(m, now = Date.now()) {
+  const r = M.breakRemaining(m, now);
+  return r >= 0 ? M.formatMMSS(r) : '+' + M.formatMMSS(-r);
+}
+
+function breakBlock(m) {
+  const over = M.breakRemaining(m) < 0;
+  const next = M.nextPeriodLabel(m);
+  const total = M.breakSecondsAfter(m, m.breakAfter ?? m.clockPeriodIndex);
+  return `
+    <div class="lv-clock lv-break ${over ? 'over' : ''}" id="break-block">
+      <div class="lv-clock-top"><span class="lv-period">${M.breakLabel(m).toUpperCase()}</span><span class="lv-sub">après ${M.periodLabelFromIndex(m, m.breakAfter ?? m.clockPeriodIndex)} · ${M.formatMMSS(total)} prévues</span></div>
+      <span class="lv-time num" id="break-time">${breakText(m)}</span>
+      <span class="lv-break-hint" id="break-hint">${over ? 'Pause dépassée' : 'avant la reprise'}</span>
+      <div class="lv-controls">
+        <button class="lv-c-small" data-action="break-plus" aria-label="Ajouter une minute de pause">+1 min</button>
+        <button class="lv-c-main" data-action="break-start">Démarrer ${next}</button>
+        <button class="lv-c-small" data-action="break-stop" aria-label="Arrêter le décompte de la pause">Stop</button>
+      </div>
+    </div>`;
+}
+
 function updateLiveDynamic(m, now) {
+  const bt = document.getElementById('break-time');
+  if (bt) {
+    bt.textContent = breakText(m, now);
+    const over = M.breakRemaining(m, now) < 0;
+    document.getElementById('break-block')?.classList.toggle('over', over);
+    const hint = document.getElementById('break-hint');
+    if (hint) hint.textContent = over ? 'Pause dépassée' : 'avant la reprise';
+  }
+
   const clock = document.getElementById('clock');
   if (clock) clock.textContent = clockText(m, now);
 
@@ -800,6 +852,7 @@ function tick() {
   const now = Date.now();
 
   if (M.clampPeriodEnd(m, now)) {
+    if (M.startBreak(m, now)) { ui.breakSoonAlerted = false; ui.breakEndAlerted = false; }
     commit(m);
     if (!ui.periodAlerted) {
       ui.periodAlerted = true;
@@ -808,6 +861,12 @@ function tick() {
     }
     render();
     return;
+  }
+
+  if (M.isOnBreak(m)) {
+    const r = M.breakRemaining(m, now);
+    if (r <= 30 && r > 0 && !ui.breakSoonAlerted) { ui.breakSoonAlerted = true; Alerts.breakSoon(); }
+    if (r <= 0 && !ui.breakEndAlerted) { ui.breakSoonAlerted = true; ui.breakEndAlerted = true; Alerts.breakEnd(); }
   }
 
   // Fin de suspension (vert / jaune)
@@ -826,6 +885,8 @@ function enterLive() {
   if (!m) return;
   ui.pcEnd = null;
   ui.periodAlerted = false;
+  ui.breakSoonAlerted = M.isOnBreak(m) && M.breakRemaining(m) <= 30;
+  ui.breakEndAlerted = M.isOnBreak(m) && M.breakRemaining(m) <= 0;
   ui.alertedCards = new Set(M.finishedTimedCardIds(m)); // pas d'alerte pour les cartons déjà terminés
   clearInterval(ui.tickTimer);
   ui.tickTimer = setInterval(tick, 250);
@@ -1033,7 +1094,8 @@ function renderSheet() {
 
     case 'share': {
       const sh = m.share;
-      const url = Sync.shareUrl(sh.token);
+      const board = ui.shareTarget === 'board';
+      const url = shareTargetUrl(sh.token);
       const check = (k, label) => `
         <button class="toggle-row" data-action="share-toggle" data-k="${k}" role="switch" aria-checked="${sh[k] !== false}">
           <span>${label}</span><span class="switch ${sh[k] !== false ? 'on' : ''}"></span>
@@ -1045,9 +1107,15 @@ function renderSheet() {
           <div class="side right"><button class="linkbtn bold" data-action="close-sheet">OK</button></div>
         </div>
         ${sh.enabled ? `
+          <div class="seg" role="group" aria-label="Destinataire du lien">
+            <button data-action="share-target" data-v="parents" class="${board ? '' : 'on'}">Parents</button>
+            <button data-action="share-target" data-v="board" class="${board ? 'on' : ''}">Tableau iPad</button>
+          </div>
           <div class="panel" style="align-items:center;text-align:center">
-            <span class="hint">Les parents scannent le code ou ouvrent le lien. Pas d'appli ni de compte à installer.</span>
-            <div class="qr" role="img" aria-label="QR code du lien de suivi">${qrSvg(url)}</div>
+            <span class="hint">${board
+              ? 'Scanne ce code avec l\'iPad de la table : il affiche le score, le temps, les suspensions et le PC, en grand, pour le terrain et le public. Il faut du réseau (Wi-Fi de la salle ou partage de connexion de ton iPhone).'
+              : 'Les parents scannent le code ou ouvrent le lien. Pas d\'appli ni de compte à installer.'}</span>
+            <div class="qr" role="img" aria-label="QR code du lien">${qrSvg(url)}</div>
             <div class="share-url">${esc(url)}</div>
             <div class="row2" style="width:100%">
               <button class="btn primary" data-action="share-copy">Copier le lien</button>
@@ -1170,6 +1238,10 @@ const actions = {
     const reused = ['A', 'B'].filter((k) => dr.rosterFrom?.[k]).length;
     toast(`Format proposé : ${M.FORMATS[it.format].label}. Vérifie-le.${reused ? ` Composition reprise pour ${reused} équipe${reused > 1 ? 's' : ''}.` : ''}`);
   },
+  'set-halftime': (d) => {
+    ui.draft.halftimeSeconds = Number(d.v);
+    render();
+  },
   'draft-yellow': (d) => {
     ui.draft.yellowDefaultSeconds = Math.min(900, Math.max(60, ui.draft.yellowDefaultSeconds + Number(d.d)));
     document.getElementById('yellow-val').textContent = M.formatMMSS(ui.draft.yellowDefaultSeconds);
@@ -1208,6 +1280,32 @@ const actions = {
   },
 
   // Chrono
+  'break-plus': () => {
+    const m = currentMatch();
+    M.extendBreak(m, 60);
+    if (M.breakRemaining(m) > 30) ui.breakSoonAlerted = false;
+    ui.breakEndAlerted = false;
+    commit(m);
+    render();
+  },
+  'break-stop': () => {
+    const m = currentMatch();
+    M.endBreak(m);
+    commit(m);
+    render();
+  },
+  'break-start': () => {
+    const m = currentMatch();
+    const after = m.breakAfter ?? m.clockPeriodIndex;
+    if (m.clockPeriodIndex === after) {
+      M.nextPeriod(m);
+      ui.alertedCards = new Set(M.finishedTimedCardIds(m));
+    }
+    M.startClock(m);
+    ui.periodAlerted = false;
+    commit(m);
+    render();
+  },
   'toggle-clock': () => {
     const m = currentMatch();
     if (m.clockIsRunning) M.pauseClock(m);
@@ -1231,6 +1329,7 @@ const actions = {
   },
   'next-period': () => {
     const m = currentMatch();
+    if (!M.isOnBreak(m) && !M.isLastPeriod(m) && M.startBreak(m)) { ui.breakSoonAlerted = false; ui.breakEndAlerted = false; }
     if (M.nextPeriod(m)) {
       ui.periodAlerted = false;
       ui.alertedCards = new Set(M.finishedTimedCardIds(m));
@@ -1381,6 +1480,10 @@ const actions = {
     ui.sheet = { kind: 'share' };
     renderSheet();
   },
+  'share-target': (d) => {
+    ui.shareTarget = d.v;
+    renderSheet();
+  },
   'share-toggle': (d) => {
     const m = currentMatch();
     m.share[d.k] = !(m.share[d.k] !== false);
@@ -1389,7 +1492,7 @@ const actions = {
   },
   'share-copy': async () => {
     try {
-      await navigator.clipboard.writeText(Sync.shareUrl(currentMatch().share.token));
+      await navigator.clipboard.writeText(shareTargetUrl(currentMatch().share.token));
       toast('Lien copié');
     } catch {
       toast('Copie impossible sur ce navigateur');
@@ -1397,7 +1500,7 @@ const actions = {
   },
   'share-send': async () => {
     const m = currentMatch();
-    const url = Sync.shareUrl(m.share.token);
+    const url = shareTargetUrl(m.share.token);
     if (navigator.share) {
       try { await navigator.share({ title: `${m.teamA.name} vs ${m.teamB.name} en direct`, url }); } catch { /* annulé */ }
     } else {

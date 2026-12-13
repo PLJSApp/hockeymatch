@@ -457,3 +457,59 @@ body.suivi #app { padding: 0 0 calc(14px + env(safe-area-inset-bottom)); gap: 12
 .attach-btn { display: block; margin-top: 6px; height: 40px; border: 0; border-radius: 10px; background: #C8382B; color: #fff; font-size: 14px; font-weight: 700; padding: 0 14px; }
 .info-note { background: #FFF3E6; color: #7A3500; border-radius: 12px; padding: 10px 12px; font-size: 13px; font-weight: 600; }
 .panel.stepper { flex-direction: row; align-items: center; }
+
+/* ===== Tableau de score (iPad à la table, tourné vers le terrain) ===== */
+body.tableau { background: #0A0F1A; color: #fff; overflow: hidden; }
+body.tableau #app { max-width: none; height: 100dvh; min-height: 0; box-sizing: border-box; padding: calc(2.2vh + env(safe-area-inset-top)) 2.4vw calc(2.2vh + env(safe-area-inset-bottom)); gap: 2.2vh; }
+.tb-msg { margin: auto; text-align: center; font-size: 3vmin; color: #9AA6B8; }
+.tb-msg b { display: block; color: #fff; font-size: 5vmin; margin-bottom: 1vmin; }
+.tb-top { display: flex; align-items: center; justify-content: space-between; gap: 2vw; }
+.tb-pool { font-size: 2.6vmin; font-weight: 700; color: #9AA6B8; letter-spacing: 0.1em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-status { display: inline-flex; align-items: center; gap: 1vmin; font-size: 2.6vmin; font-weight: 800; letter-spacing: 0.1em; white-space: nowrap; }
+.tb-status .dot { width: 1.6vmin; height: 1.6vmin; border-radius: 50%; background: #22C55E; }
+.tb-status.pause { color: #FDBA74; }
+.tb-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1fr); gap: 2vw; align-items: stretch; flex: 1.25; min-height: 0; }
+.tb-team { background: #141B2A; border-radius: 3vmin; border-top: 1.4vmin solid; padding: 2vmin 2vw; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; }
+.tb-name { font-size: 3.6vmin; font-weight: 800; text-align: center; line-height: 1.15; max-width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.tb-score { font-family: 'Oswald', 'Arial Narrow', sans-serif; font-size: 27vmin; font-weight: 700; line-height: 0.95; }
+.tb-clock { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1vmin; }
+.tb-period { font-family: 'Oswald', 'Arial Narrow', sans-serif; font-size: 6vmin; font-weight: 700; background: #fff; color: #0A0F1A; padding: 0 3vmin; border-radius: 1.6vmin; line-height: 1.25; }
+.tb-time { font-family: 'Oswald', 'Arial Narrow', sans-serif; font-size: 17vmin; font-weight: 600; line-height: 1; letter-spacing: 0.02em; }
+.tb-hint { font-size: 2.3vmin; color: #9AA6B8; font-weight: 600; }
+.tb-bottom { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1fr); gap: 2vw; flex: 0.75; min-height: 0; align-items: start; }
+.tb-side { display: flex; flex-direction: column; gap: 1.4vmin; min-width: 0; }
+.tb-susp { display: flex; align-items: center; gap: 1.8vmin; border-radius: 2vmin; padding: 1.1vmin 2.4vmin; }
+.tb-card { width: 3vmin; height: 4.2vmin; border-radius: 0.6vmin; flex: none; }
+.tb-num, .tb-rem { font-family: 'Oswald', 'Arial Narrow', sans-serif; font-size: 6vmin; font-weight: 700; line-height: 1.1; }
+.tb-rem { margin-left: auto; font-weight: 600; }
+.tb-return { display: flex; align-items: center; justify-content: center; background: #22C55E; color: #052E12; border-radius: 2vmin; padding: 1.4vmin 2vmin; font-family: 'Oswald', 'Arial Narrow', sans-serif; font-size: 5.4vmin; font-weight: 700; text-align: center; box-shadow: 0 0 0 0.7vmin rgba(34, 197, 94, 0.35); animation: tb-blink 1s ease-in-out infinite alternate; }
+@keyframes tb-blink { from { opacity: 1; } to { opacity: 0.55; } }
+.tb-center { display: flex; justify-content: center; min-width: 0; }
+.tb-pcs { display: flex; flex-direction: column; align-items: center; gap: 0.6vmin; }
+.tb-pcs span { font-size: 2.3vmin; color: #9AA6B8; font-weight: 700; letter-spacing: 0.1em; }
+.tb-pcs b { font-family: 'Oswald', 'Arial Narrow', sans-serif; font-size: 6.5vmin; font-weight: 600; }
+.tb-pc { width: 100%; display: flex; flex-direction: column; align-items: center; background: #F97316; color: #2A1600; border-radius: 2.8vmin; padding: 1.4vmin 1vmin; }
+.tb-pc span { font-size: 2.6vmin; font-weight: 800; letter-spacing: 0.06em; text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-pc b { font-family: 'Oswald', 'Arial Narrow', sans-serif; font-size: 11vmin; font-weight: 700; line-height: 1; }
+.tb-offline { position: fixed; left: 50%; bottom: 1.5vh; transform: translateX(-50%); background: #7A3500; color: #fff; font-size: 2vmin; font-weight: 700; padding: 0.6vmin 2vmin; border-radius: 999px; }
+.tb-start { position: fixed; left: 50%; bottom: 3vh; transform: translateX(-50%); z-index: 5; background: #fff; color: #0A0F1A; border: 0; border-radius: 2vmin; padding: 1.6vmin 3vmin; font-size: 2.2vmin; font-weight: 800; box-shadow: 0 1vmin 4vmin rgba(0, 0, 0, 0.5); max-width: 80vw; }
+@media (orientation: portrait) {
+  .tb-main { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tb-clock { grid-column: 1 / -1; order: -1; }
+  .tb-bottom { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tb-center { grid-column: 1 / -1; order: -1; }
+}
+/* Pause entre les périodes */
+.lv-clock.lv-break { background: #7A3500; }
+.lv-clock.lv-break .lv-period { background: #FDBA74; color: #3A1A00; }
+.lv-clock.lv-break .lv-sub { color: #FFD9B8; }
+.lv-clock.lv-break .lv-c-main { color: #7A3500 !important; }
+.lv-clock.lv-break.over { background: #B42318; }
+.lv-break-hint { font-size: 12px; font-weight: 700; color: #FFD9B8; margin-top: -4px; }
+.sv-clock-note { font-size: 13px; font-weight: 700; }
+.tb-clock.brk .tb-period { background: #FDBA74; color: #3A1A00; }
+.tb-clock.brk .tb-time { color: #FDBA74; }
+.lv-break .lv-controls button { white-space: nowrap; }
+.lv-break .lv-c-main { padding-left: 14px; padding-right: 14px; }
+.lv-break .lv-controls { grid-template-columns: 72px minmax(0, 1fr) 72px; }
+.lv-break .lv-c-small { background: rgba(0, 0, 0, 0.25); }

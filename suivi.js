@@ -97,10 +97,17 @@ function render() {
   if (finished) status = '<span class="sv-status done">Terminé</span>';
   else if (notStarted) status = `<span class="sv-status">${m.info?.time ? 'Coup d\'envoi ' + esc(m.info.time) : 'À venir'}</span>`;
   else if (m.clockIsRunning) status = '<span class="sv-status live"><span class="dot"></span>En direct</span>';
+  else if (M.isOnBreak(m)) status = `<span class="sv-status pause">${M.breakLabel(m)}</span>`;
   else status = '<span class="sv-status pause">Pause</span>';
 
   // Chrono bien visible sous le score (sauf avant le coup d'envoi)
-  const clockHtml = notStarted ? '' : `
+  const brk = !finished && M.isOnBreak(m) ? M.breakRemaining(m, now) : null;
+  const clockHtml = notStarted ? '' : brk != null ? `
+    <div class="sv-clock pause brk">
+      <span class="sv-clock-period">${M.breakLabel(m)}</span>
+      <span class="sv-clock-note">${brk > 0 ? M.nextPeriodLabel(m) + ' dans' : 'Reprise imminente'}</span>
+      ${brk > 0 ? `<span class="sv-clock-time num">${M.formatMMSS(brk)}</span>` : ''}
+    </div>` : `
     <div class="sv-clock ${finished ? 'done' : m.clockIsRunning ? 'live' : 'pause'}">
       <span class="sv-clock-period">${finished ? 'Fin' : M.periodLabel(m)}</span>
       ${finished ? '' : `<span class="sv-clock-time num">${M.formatMMSS(M.clockSeconds(m, now, s.countdown !== false))}</span>`}

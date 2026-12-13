@@ -109,6 +109,7 @@ export function newMatchDraft() {
     teamBName: '',
     format: 'halves35',
     yellowDefaultSeconds: 300,
+    halftimeSeconds: 300, // mi-temps outdoor : 5 min, 10 min avec arbitres RBHA
     selections: { A: defaultSelections(16), B: defaultSelections(16) },
     touched: { A: false, B: false }, // composition modifiée à la main ou reprise d'un match précédent
     rosterFrom: { A: null, B: null }, // date du match d'où vient la composition reprise
@@ -168,6 +169,7 @@ export function createMatchFromDraft(d, now = Date.now()) {
     createdAt: now,
     format: d.format,
     yellowDefaultSeconds: d.yellowDefaultSeconds,
+    halftimeSeconds: d.halftimeSeconds || 300,
     teamA: buildTeam(d.teamAName, d.selections.A),
     teamB: buildTeam(d.teamBName, d.selections.B),
     events: [],
@@ -244,6 +246,7 @@ export function draftFromMatch(m) {
     teamBName: m.teamB.name,
     format: m.format,
     yellowDefaultSeconds: m.yellowDefaultSeconds,
+    halftimeSeconds: m.halftimeSeconds || 300,
     selections: { A: sel(m.teamA), B: sel(m.teamB) },
     touched: { A: true, B: true },
     rosterFrom: { A: null, B: null },
@@ -262,6 +265,7 @@ export function applyDraftToMatch(m, d, colors) {
   m.teamA.players = players(d.selections.A);
   m.teamB.players = players(d.selections.B);
   m.colors = colors;
+  m.halftimeSeconds = d.halftimeSeconds || 300;
   if (!hasStarted(m)) {
     m.format = d.format;
     m.yellowDefaultSeconds = d.yellowDefaultSeconds;
@@ -284,6 +288,7 @@ export function periodLabel(m) {
 
 export function startClock(m, now = Date.now()) {
   if (m.clockIsRunning || isMatchFinished(m)) return false;
+  endBreak(m);
   m.clockIsRunning = true;
   m.clockStartedAt = now;
   return true;
@@ -325,6 +330,62 @@ export function clampPeriodEnd(m, now = Date.now()) {
   m.clockIsRunning = false;
   m.clockStartedAt = null;
   return true;
+}
+
+// MARK: - Pauses entre les périodes (règlement hockey.be 2026-27)
+// Indoor : 1 min entre les quarts, 3 min à la mi-temps.
+// Outdoor : mi-temps 5 min (10 min avec arbitres RBHA, réglable dans le match) ;
+// Belgian League en quarts : 2 min entre les quarts.
+
+/// Durée de la pause qui suit la période d'index `index` (0 après la dernière).
+export function breakSecondsAfter(m, index = m.clockPeriodIndex) {
+  const n = totalPeriods(m);
+  if (index >= n - 1) return 0;
+  const half = n === 4 ? index === 1 : true;
+  if (formatOf(m).indoor) return half ? 180 : 60;
+  return half ? (m.halftimeSeconds || 300) : 120;
+}
+
+/// Libellé de la pause : « Mi-temps » ou « Pause ».
+export function breakLabel(m) {
+  const n = totalPeriods(m);
+  const after = m.breakAfter ?? m.clockPeriodIndex;
+  return n === 2 || after === 1 ? 'Mi-temps' : 'Pause';
+}
+
+/// Démarre la pause qui suit la période en cours (sans effet après la dernière période).
+export function startBreak(m, now = Date.now()) {
+  const secs = breakSecondsAfter(m);
+  if (!secs) return false;
+  m.breakAfter = m.clockPeriodIndex;
+  m.breakEndsAt = now + secs * 1000;
+  return true;
+}
+
+export function isOnBreak(m) {
+  return m.breakEndsAt != null;
+}
+
+/// Secondes restantes de pause (négatif quand la pause est dépassée).
+export function breakRemaining(m, now = Date.now()) {
+  if (m.breakEndsAt == null) return 0;
+  return Math.ceil((m.breakEndsAt - now) / 1000);
+}
+
+export function extendBreak(m, seconds, now = Date.now()) {
+  if (m.breakEndsAt == null) return;
+  m.breakEndsAt = Math.max(now, m.breakEndsAt) + seconds * 1000;
+}
+
+export function endBreak(m) {
+  m.breakEndsAt = null;
+  m.breakAfter = null;
+}
+
+/// Période qui suivra la pause (« Q2 », « H2 »).
+export function nextPeriodLabel(m) {
+  const after = m.breakAfter ?? m.clockPeriodIndex;
+  return periodLabelFromIndex(m, Math.min(after + 1, totalPeriods(m) - 1));
 }
 
 // MARK: - Événements
@@ -569,6 +630,9 @@ export function publicSnapshot(m, opts = {}) {
     clockAccumulatedSeconds: m.clockAccumulatedSeconds,
     clockIsRunning: m.clockIsRunning,
     clockStartedAt: m.clockStartedAt,
+    breakEndsAt: m.breakEndsAt ?? null,
+    breakAfter: m.breakAfter ?? null,
+    halftimeSeconds: m.halftimeSeconds || 300,
     pcEnd: showPC ? (opts.pcEnd ?? null) : null,
     countdown: !!opts.countdown,
     colors: m.colors || null,
@@ -592,6 +656,9 @@ export function matchFromSnapshot(s) {
     clockAccumulatedSeconds: s.clockAccumulatedSeconds,
     clockIsRunning: s.clockIsRunning,
     clockStartedAt: s.clockStartedAt,
+    breakEndsAt: s.breakEndsAt ?? null,
+    breakAfter: s.breakAfter ?? null,
+    halftimeSeconds: s.halftimeSeconds || 300,
     info: s.info || null,
     colors: s.colors || null,
   };

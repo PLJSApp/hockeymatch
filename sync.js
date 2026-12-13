@@ -58,6 +58,9 @@ export function appBaseUrl() {
 export function shareUrl(token) {
   return `${appBaseUrl()}suivi.html?t=${encodeURIComponent(token)}`;
 }
+export function boardUrl(token) {
+  return `${appBaseUrl()}tableau.html?t=${encodeURIComponent(token)}`;
+}
 
 function frenchError(err) {
   const msg = (err && (err.message || err.error_description)) || String(err);
