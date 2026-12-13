@@ -3,7 +3,7 @@
 // Une nouvelle version de l'appli s'affiche donc au lancement suivant.
 // Pense à changer CACHE à chaque mise en ligne d'une nouvelle version.
 
-const CACHE = 'hmm-v8';
+const CACHE = 'hmm-v9';
 const ASSETS = [
   './',
   './index.html',

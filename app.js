@@ -758,7 +758,7 @@ function teamInfoHtml(m, key, now) {
       <span class="lv-name">${logoImg(logo, 'logo md')}${esc(team.name)}</span>
       <span class="lv-score num">${score}</span>
       ${hidden > 0 ? `<span class="lv-more">+${hidden} but${hidden > 1 ? 's' : ''} (Timeline)</span>` : ''}
-      ${visible.map((g) => `<div class="lv-goalrow"><span class="num">${esc(g.timeLabel)}</span><b>${esc(g.scorerLabel)}</b></div>`).join('')}
+      ${visible.map((g) => `<div class="lv-goalrow"><span class="num">${esc(g.timeLabel)}</span>${g.scorerLabel === '—' ? '<b class="lv-missing">?</b>' : `<b>${esc(g.scorerLabel)}</b>`}</div>`).join('')}
       <div class="lv-stats"><span>PC <b class="num">${pcs}</b></span><span>Stroke <b class="num">${str}</b></span></div>
     </div>
     ${susp ? `<div class="lv-susp">${susp}</div>` : ''}`;
@@ -849,6 +849,20 @@ function leaveLive() {
 
 // MARK: - Feuilles (sheets)
 
+/// Grands boutons joueurs (3 colonnes) aux couleurs de l'équipe.
+function bigPlayerGrid(m, key, action, extraAttrs = '') {
+  const team = key === 'A' ? m.teamA : m.teamB;
+  const c = Colors.teamColor(m, key);
+  return `<div class="bigplayers" style="--team:${c}">
+    ${[...team.players].sort((a, b) => a.number - b.number).map((p) => {
+      const tags = [p.isCaptain ? 'C' : '', p.isGK ? 'GK' : ''].filter(Boolean).map((t) => `<b class="tag">${t}</b>`).join('');
+      return `<button class="bp" data-action="${action}" data-id="${esc(p.id)}" ${extraAttrs}>
+        <span class="n">${p.number}</span><span class="s">${esc(p.name || '')}${tags}</span>
+      </button>`;
+    }).join('')}
+  </div>`;
+}
+
 function renderSheet() {
   const s = ui.sheet;
   if (!s) { sheetRoot.innerHTML = ''; return; }
@@ -902,6 +916,23 @@ function renderSheet() {
       break;
     }
 
+    case 'scorer': {
+      const e = m.events.find((x) => x.id === s.eventId);
+      const team = s.team === 'A' ? m.teamA : m.teamB;
+      const club = Colors.clubOf(team.name) || team.name;
+      const sc = M.currentScore(m);
+      body = `
+        ${s.fresh ? `<div class="confirm-banner">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+          <div><b>But ${esc(club)} enregistré · ${sc.a}-${sc.b}</b><span>${Sync.state.user && m.share?.enabled ? 'Les parents le voient déjà' : 'Tu peux choisir le buteur maintenant ou plus tard'}</span></div>
+        </div>` : ''}
+        <div class="sheet-title"><b>Qui a marqué ?</b><span>${esc(team.name)}${e && !s.fresh ? ' · ' + esc(M.eventTimeLabel(m, e)) : ''} · touche le numéro</span></div>
+        ${bigPlayerGrid(m, s.team, 'pick-scorer')}
+        <button class="btn primary block" style="height:56px;font-size:16px" data-action="close-sheet">${s.fresh ? 'Plus tard (sans buteur)' : 'Fermer'}</button>
+        ${s.fresh ? '<button class="btn block" style="border:0;background:transparent;color:#C4001F;height:40px" data-action="goal-cancel">Annuler ce but</button>' : ''}`;
+      break;
+    }
+
     case 'team':
       body = `
         <div class="topbar">
@@ -917,38 +948,39 @@ function renderSheet() {
 
     case 'card': {
       const team = s.team === 'A' ? m.teamA : s.team === 'B' ? m.teamB : null;
-      const types = [['cardGreen', 'Vert'], ['cardYellow', 'Jaune'], ['cardRed', 'Rouge']];
+      const fmt = M.formatOf(m);
+      const types = [
+        ['cardGreen', 'Vert · ' + M.formatMMSS(fmt.green).replace(/^0/, ''), '#16A34A'],
+        ['cardYellow', 'Jaune', '#E0B100'],
+        ['cardRed', 'Rouge', '#D3392C'],
+      ];
       body = `
         <div class="topbar">
           <div class="side"><button class="linkbtn" data-action="close-sheet">Annuler</button></div>
-          <h1>Carton</h1>
-          <div class="side right"><button class="linkbtn bold" data-action="card-save" ${s.team ? '' : 'disabled'}>Enregistrer</button></div>
+          <h1>Carton${team ? ' · ' + esc(Colors.clubOf(team.name) || team.name) : ''}</h1>
+          <div class="side right"></div>
         </div>
-        <div class="section-title">Équipe</div>
-        <div class="seg">
-          <button data-action="card-team" data-team="A" class="${s.team === 'A' ? 'on' : ''}">${esc(m.teamA.name)}</button>
-          <button data-action="card-team" data-team="B" class="${s.team === 'B' ? 'on' : ''}">${esc(m.teamB.name)}</button>
-        </div>
-        <div class="section-title">Type de carton</div>
-        <div class="seg">
-          ${types.map(([v, l]) => `<button data-action="card-type" data-v="${v}" class="${s.type === v ? 'on' : ''}">${l}</button>`).join('')}
+        ${team ? '' : `
+          <div class="seg">
+            <button data-action="card-team" data-team="A">${esc(m.teamA.name)}</button>
+            <button data-action="card-team" data-team="B">${esc(m.teamB.name)}</button>
+          </div>`}
+        <div class="step-title">1. Couleur</div>
+        <div class="cardtypes">
+          ${types.map(([v, l, c]) => `<button class="ct ${s.type === v ? 'on' : ''}" data-action="card-type" data-v="${v}" style="--c:${c}"><span class="chipbig"></span>${l}</button>`).join('')}
         </div>
         ${s.type === 'cardYellow' ? `
           <div class="panel stepper">
-            <span class="val">Durée : <b class="num">${M.formatMMSS(s.duration)}</b></span>
+            <span class="val">Durée du jaune : <b class="num">${M.formatMMSS(s.duration)}</b></span>
             <span class="ctrl">
               <button data-action="card-dur" data-d="-30" aria-label="Moins 30 secondes">−</button>
               <button data-action="card-dur" data-d="30" aria-label="Plus 30 secondes">+</button>
             </span>
           </div>` : ''}
         ${team ? `
-          <div class="section-title">Joueur (optionnel)</div>
-          <div class="players">
-            ${[...team.players].sort((a, b) => a.number - b.number).map((p) => `
-              <button class="pbtn ${s.playerId === p.id ? 'on' : ''}" data-action="card-player" data-id="${esc(p.id)}">
-                <span class="n">${p.number}</span>${p.name ? `<span class="s">${esc(p.name)}</span>` : ''}
-              </button>`).join('')}
-          </div>` : ''}`;
+          <div class="step-title">2. Joueur · le tap enregistre le carton</div>
+          ${bigPlayerGrid(m, s.team, 'card-pick')}
+          <button class="btn block" style="height:50px" data-action="card-pick" data-id="">Sans joueur (banc, staff)</button>` : '<div class="hint" style="text-align:center">Choisis d\'abord l\'équipe.</div>'}`;
       break;
     }
 
@@ -959,18 +991,23 @@ function renderSheet() {
         const who = [M.teamName(m, e.teamId), M.playerLabel(m, e.teamId, e.playerId)].filter(Boolean).join(' · ');
         let extra = '';
         if (e.type === 'cardGreen' || e.type === 'cardYellow') extra = ` (${M.formatMMSS(M.cardDuration(m, e))})`;
-        return `<div class="it ${valid ? '' : 'void'}">
+        const missing = valid && e.type === 'goal' && !e.playerId;
+        const whoText = missing ? `${M.teamName(m, e.teamId)} · buteur non renseigné` : who;
+        return `<div class="it ${valid ? '' : 'void'} ${missing ? 'missing' : ''}">
           <span class="dot" style="background:${color}"></span>
           <span class="t num">${esc(M.eventTimeLabel(m, e))}</span>
-          <span class="what">${esc(M.eventTitle(e) + extra)}${valid ? '' : ' · annulé'}${who ? `<small>${esc(who)}</small>` : ''}</span>
+          <span class="what">${esc(M.eventTitle(e) + extra)}${valid ? '' : ' · annulé'}${whoText ? `<small>${esc(whoText)}</small>` : ''}
+            ${missing ? `<button class="attach-btn" data-action="attach-scorer" data-id="${esc(e.id)}">Ajouter le buteur</button>` : ''}</span>
         </div>`;
       }).join('');
+      const nMissing = m.events.filter((e) => M.isValidEvent(e) && e.type === 'goal' && !e.playerId).length;
       body = `
         <div class="topbar">
           <div class="side"></div>
           <h1>Timeline</h1>
           <div class="side right"><button class="linkbtn bold" data-action="close-sheet">OK</button></div>
         </div>
+        ${nMissing ? `<div class="info-note">${nMissing} but${nMissing > 1 ? 's' : ''} sans buteur. Touche « Ajouter le buteur » quand le jeu est arrêté.</div>` : ''}
         <div class="tl">${items || '<div class="it">Aucun événement</div>'}</div>`;
       break;
     }
@@ -1203,25 +1240,46 @@ const actions = {
   },
 
   // Événements
+  // But : enregistré tout de suite, le buteur se choisit ensuite (ou plus tard)
   'goal': (d) => {
     const m = currentMatch();
     const team = d.team === 'A' ? m.teamA : m.teamB;
-    ui.sheet = { kind: 'picker', team: d.team, title: `But ${Colors.clubOf(team.name) || team.name}`, purpose: 'goal' };
+    const e = M.addEvent(m, 'goal', { teamId: team.id });
+    commit(m);
+    tick();
+    ui.sheet = { kind: 'scorer', team: d.team, eventId: e.id, fresh: true };
     renderSheet();
   },
-  'pick': (d) => {
+  'pick-scorer': (d) => {
     const m = currentMatch();
-    const s = ui.sheet;
-    const team = s.team === 'A' ? m.teamA : m.teamB;
-    if (s.purpose === 'goal') {
-      M.addEvent(m, 'goal', { teamId: team.id, playerId: d.id || null });
+    const e = m.events.find((x) => x.id === ui.sheet?.eventId);
+    if (e) {
+      e.playerId = d.id || null;
       commit(m);
-      const num = M.playerNumberLabel(m, team.id, d.id || null);
-      toast(`But ${team.name}${num ? ' · ' + num : ''}`);
+      toast(`Buteur : ${M.playerLabel(m, e.teamId, e.playerId)}`);
     }
     ui.sheet = null;
     renderSheet();
     tick();
+  },
+  'goal-cancel': () => {
+    const m = currentMatch();
+    const e = m.events.find((x) => x.id === ui.sheet?.eventId);
+    if (e) {
+      e.voidedByEventId = M.uuid();
+      commit(m);
+      toast('But annulé');
+    }
+    ui.sheet = null;
+    renderSheet();
+    tick();
+  },
+  'attach-scorer': (d) => {
+    const m = currentMatch();
+    const e = m.events.find((x) => x.id === d.id);
+    if (!e) return;
+    ui.sheet = { kind: 'scorer', team: e.teamId === m.teamA.id ? 'A' : 'B', eventId: e.id, fresh: false };
+    renderSheet();
   },
   // PC / stroke : bouton dans la colonne de l'équipe, pas d'écran de choix d'équipe
   'team-direct': (d) => {
@@ -1251,18 +1309,19 @@ const actions = {
   'card-team': (d) => { ui.sheet.team = d.team; ui.sheet.playerId = null; renderSheet(); },
   'card-type': (d) => { ui.sheet.type = d.v; renderSheet(); },
   'card-dur': (d) => { ui.sheet.duration = Math.min(900, Math.max(60, ui.sheet.duration + Number(d.d))); renderSheet(); },
-  'card-player': (d) => { ui.sheet.playerId = ui.sheet.playerId === d.id ? null : d.id; renderSheet(); },
-  'card-save': () => {
+  'card-pick': (d) => {
     const m = currentMatch();
-    const s = ui.sheet;
-    if (!s.team) return;
-    const team = s.team === 'A' ? m.teamA : m.teamB;
-    M.addEvent(m, s.type, {
+    const sh = ui.sheet;
+    if (!sh?.team) return;
+    const team = sh.team === 'A' ? m.teamA : m.teamB;
+    M.addEvent(m, sh.type, {
       teamId: team.id,
-      playerId: s.playerId,
-      durationSeconds: s.type === 'cardYellow' ? s.duration : null,
+      playerId: d.id || null,
+      durationSeconds: sh.type === 'cardYellow' ? sh.duration : null,
     });
     commit(m);
+    const who = M.playerNumberLabel(m, team.id, d.id || null);
+    toast(`${M.eventTitle({ type: sh.type })}${who ? ' ' + who : ''} · ${Colors.clubOf(team.name) || team.name}`);
     ui.sheet = null;
     renderSheet();
     tick();
