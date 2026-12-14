@@ -7,16 +7,25 @@ export const DEFAULT_B = '#C8382B';
 export const PRESETS = ['#1F5F8F', '#C8382B', '#15803D', '#B45309', '#6D28D9', '#0E7490', '#BE185D', '#1F2937'];
 
 let table = null;
+let logoTable = {};
 
 export async function loadClubColors() {
   if (table) return table;
   try {
     const res = await fetch('data/club-colors.json', { cache: 'no-cache' });
-    table = res.ok ? ((await res.json()).clubs || {}) : {};
+    const data = res.ok ? await res.json() : {};
+    table = data.clubs || {};
+    logoTable = data.logos || {};
   } catch {
     table = {};
   }
   return table;
+}
+
+/// Copie du logo dans le dépôt (data/logos/…), même logique que calendar.js : équipe, sinon club.
+export function localLogo(team) {
+  const t = (team || '').trim();
+  return logoTable[t] || logoTable[t.replace(/\s+\S+$/, '')] || logoTable[clubOf(t)] || null;
 }
 
 export function clubTable() { return table || {}; }

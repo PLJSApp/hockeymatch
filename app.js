@@ -992,7 +992,7 @@ function timelineSheetBody(m) {
       <div class="side right"><button class="linkbtn bold" data-action="close-sheet">OK</button></div>
     </div>
     <div class="tl2">
-      <div class="tl-head"><span style="color:${cA}">${esc(shortA)}</span><span class="num">${score.a} - ${score.b}</span><span style="color:${cB}">${esc(shortB)}</span></div>
+      <div class="tl-head"><span class="tl-tm" style="color:${cA}">${rpBadge(m.info?.logoA, m.teamA.name, cA)}${esc(shortA)}</span><span class="num">${score.a} - ${score.b}</span><span class="tl-tm rt" style="color:${cB}">${esc(shortB)}${rpBadge(m.info?.logoB, m.teamB.name, cB)}</span></div>
       ${blocks || '<div class="tv mid"><span class="what hint">Le match n\'a pas commencé</span></div>'}
       ${hiddenCount ? `<button class="tl-toggle" data-action="timeline-all">${showAll ? 'Cacher' : 'Voir'} les annulations et modifications (${hiddenCount})</button>` : ''}
     </div>`;

@@ -16,7 +16,8 @@ Version web (PWA) de HockeyMatchManager.
 | `calendar.js` | Import des matchs depuis le calendrier hockey.be (fichier du robot Pronos Hockey) |
 | `share-image.js` | Image du rapport à partager (dessinée dans l'appli, numéros seulement, logos ou initiales) |
 | `colors.js` | Couleurs des équipes (d'après les logos des clubs, contraste, couleurs trop proches) |
-| `data/club-colors.json` | Couleurs des clubs, recalculées chaque lundi par la tâche GitHub |
+| `data/club-colors.json` | Couleurs des clubs et liste des logos copiés, recalculées chaque lundi par la tâche GitHub |
+| `data/logos/` | Copie des logos des clubs (PNG), pour l'image partagée : le site d'origine interdit de les dessiner dans une image |
 | `scripts/club_colors.py`, `.github/workflows/club-colors.yml` | Tâche GitHub « Couleurs des clubs » |
 | `vendor/fonts/` | Police Oswald (chiffres du chrono et du score), pour marcher hors ligne |
 | `config.js` | Adresse et clé publique du projet Supabase |
@@ -57,5 +58,5 @@ Puis ouvre http://localhost:8000 dans Safari.
 ## Tâche « Couleurs des clubs »
 
 Elle tourne sur GitHub (fichier `.github/workflows/club-colors.yml` du dépôt, créé à la main le 10/12/2026) et met à jour
-`data/club-colors.json` chaque lundi. Pour la relancer à la main : onglet Actions, « Couleurs des clubs », Run workflow.
+`data/club-colors.json` et `data/logos/` chaque lundi (ligne `git add data/club-colors.json data/logos` dans le fichier de la tâche). Pour la relancer à la main : onglet Actions, « Couleurs des clubs », Run workflow.
 Le fichier de la tâche n'est pas dans ce dossier iCloud (macOS cache les dossiers qui commencent par un point) : la version de référence est celle de GitHub.

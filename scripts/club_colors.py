@@ -4,12 +4,17 @@ Couleurs des clubs pour HockeyMatch.
 
 Lit la liste des logos dans le fichier du robot Pronos Hockey (hockey-snapshot.json, champ logoUrls),
 télécharge chaque logo et en extrait deux couleurs dominantes (le blanc, le noir et les gris sont ignorés).
-Résultat : data/club-colors.json  ->  {"generated": "...", "clubs": {"Old Club": ["#c8382b", "#3a3f5c"], ...}}
+Résultat : data/club-colors.json  ->  {"generated": "...", "clubs": {"Old Club": ["#c8382b", "#3a3f5c"], ...},
+                                       "logos": {"Old Club": "data/logos/old-club.png", ...}}
+Copie des logos (14/12/2026) : chaque logo est aussi enregistré dans data/logos/ (PNG, 256 px max). L'image du
+rapport les lit là, car le site d'origine des logos interdit de les dessiner dans une image.
 
 Lancé chaque semaine par .github/workflows/club-colors.yml. Dépendance : Pillow.
 """
 import colorsys
 import io
+import re
+import unicodedata
 import json
 import os
 import sys
@@ -21,6 +26,7 @@ from PIL import Image
 
 SNAPSHOT_URL = "https://raw.githubusercontent.com/pierresmons/pronos-hockey/main/data/hockey-snapshot.json"
 OUT = os.environ.get("CLUB_COLORS_OUT", "data/club-colors.json")
+LOGO_DIR = os.path.join(os.path.dirname(OUT), "logos")
 UA = "Mozilla/5.0 HockeyMatch-couleurs/1.0"
 
 
@@ -89,23 +95,51 @@ def palette(img_bytes):
     return [to_hex(c) for c in out]
 
 
+def slug(name):
+    s = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "-", s).strip("-") or "club"
+
+
+def save_logo(img_bytes, name):
+    """Copie du logo en PNG (256 px max) ; renvoie son chemin relatif pour l'appli."""
+    im = Image.open(io.BytesIO(img_bytes)).convert("RGBA")
+    im.thumbnail((256, 256))
+    os.makedirs(LOGO_DIR, exist_ok=True)
+    path = os.path.join(LOGO_DIR, slug(name) + ".png")
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    data = buf.getvalue()
+    if not (os.path.exists(path) and open(path, "rb").read() == data):  # pas de changement inutile dans git
+        with open(path, "wb") as f:
+            f.write(data)
+    return "data/logos/" + slug(name) + ".png"
+
+
 def main():
     snap = json.loads(get(SNAPSHOT_URL, timeout=60))
     logos = snap.get("logoUrls") or {}
-    old = {}
+    old, old_logos = {}, {}
     if os.path.exists(OUT):
         try:
-            old = json.load(open(OUT, encoding="utf-8")).get("clubs", {})
+            prev = json.load(open(OUT, encoding="utf-8"))
+            old, old_logos = prev.get("clubs", {}), prev.get("logos", {})
         except Exception:
-            old = {}
+            old, old_logos = {}, {}
 
-    clubs = {}
+    clubs, saved = {}, {}
     failed = 0
     for name, url in sorted(logos.items()):
         if "hockey.be" not in url:  # uniquement les clubs belges (pas les équipes nationales ni l'EHL)
             continue
         try:
-            cols = palette(get(url))
+            raw = get(url)
+            try:
+                saved[name] = save_logo(raw, name)
+            except Exception as e:  # noqa
+                if name in old_logos:
+                    saved[name] = old_logos[name]
+                print(f"Logo non copié : {name} ({e})", file=sys.stderr)
+            cols = palette(raw)
             if cols:
                 clubs[name] = cols
             elif name in old:
@@ -114,14 +148,16 @@ def main():
             failed += 1
             if name in old:
                 clubs[name] = old[name]
+            if name in old_logos:
+                saved[name] = old_logos[name]
             print(f"Logo illisible : {name} ({e})", file=sys.stderr)
         time.sleep(0.4)  # ménager hockey.be
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    data = {"generated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "clubs": clubs}
+    data = {"generated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "clubs": clubs, "logos": saved}
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=1, sort_keys=True)
-    print(f"{len(clubs)} clubs, {failed} logo(s) illisible(s)")
+    print(f"{len(clubs)} clubs, {len(saved)} logos copiés, {failed} logo(s) illisible(s)")
 
 
 if __name__ == "__main__":

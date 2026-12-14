@@ -190,13 +190,15 @@ function draw(m, logos) {
         ctx.textAlign = left ? 'left' : 'right';
         const tx = edge + dir * (mw + 16);
         if (f.type === 'goal' && !f.num) {
+          // « But » en noir et « ? » en rouge, dans le bon ordre des deux côtés
           const base = 'But ';
+          const wb = ctx.measureText(base).width, wq = ctx.measureText('?').width;
+          const x0 = left ? tx : tx - wb - wq;
+          ctx.textAlign = 'left';
           ctx.fillStyle = '#111816';
-          ctx.fillText(base, tx, cy + 1);
-          const bw0 = ctx.measureText(base).width;
+          ctx.fillText(base, x0, cy + 1);
           ctx.fillStyle = '#C8382B';
-          ctx.fillText('?', left ? tx + bw0 : tx, cy + 1);
-          if (!left) { ctx.fillStyle = '#111816'; ctx.fillText(base, tx - ctx.measureText('?').width, cy + 1); }
+          ctx.fillText('?', x0 + wb, cy + 1);
         } else {
           ctx.fillStyle = '#111816';
           ctx.fillText(txt, tx, cy + 1);
@@ -277,7 +279,10 @@ function toBlob(cv) {
 
 async function build(m) {
   try { await Promise.all([document.fonts.load(`700 40px ${OSW}`), document.fonts.load(`600 40px ${OSW}`)]); } catch { /* police système */ }
-  const logos = await Promise.all([loadLogo(m.info?.logoA), loadLogo(m.info?.logoB)]);
+  // Copie du logo dans le dépôt d'abord (le site d'origine interdit l'export), sinon l'adresse d'origine.
+  await Colors.loadClubColors();
+  const pick = async (team, url) => (await loadLogo(Colors.localLogo(team))) || (await loadLogo(url));
+  const logos = await Promise.all([pick(m.teamA.name, m.info?.logoA), pick(m.teamB.name, m.info?.logoB)]);
   try {
     return { blob: await toBlob(draw(m, logos)), logos: logos.filter(Boolean).length };
   } catch {
