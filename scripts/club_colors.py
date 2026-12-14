@@ -95,6 +95,23 @@ def palette(img_bytes):
     return [to_hex(c) for c in out]
 
 
+def original_url(url):
+    """hockey.be donne une miniature 48 px (dossier « _48xAUTO_… ») ; l'original est le même fichier sans ce dossier."""
+    return re.sub(r"/_\d+x[^/]*/", "/", url)
+
+
+def get_logo(url):
+    """Logo en grand si possible, sinon la miniature. Renvoie les octets d'une image lisible."""
+    for u in dict.fromkeys([original_url(url), url]):
+        try:
+            raw = get(u)
+            Image.open(io.BytesIO(raw)).verify()
+            return raw
+        except Exception:  # noqa
+            continue
+    raise RuntimeError("logo introuvable")
+
+
 def slug(name):
     s = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
     return re.sub(r"[^a-z0-9]+", "-", s).strip("-") or "club"
@@ -132,7 +149,7 @@ def main():
         if "hockey.be" not in url:  # uniquement les clubs belges (pas les équipes nationales ni l'EHL)
             continue
         try:
-            raw = get(url)
+            raw = get_logo(url)
             try:
                 saved[name] = save_logo(raw, name)
             except Exception as e:  # noqa
