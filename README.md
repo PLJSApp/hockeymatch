@@ -14,6 +14,7 @@ Version web (PWA) de HockeyMatchManager.
 | `manifest.webmanifest`, `icons/` | Installation sur l'écran d'accueil |
 | `sw.js` | Fonctionnement hors ligne |
 | `calendar.js` | Import des matchs depuis le calendrier hockey.be (fichier du robot Pronos Hockey) |
+| `share-image.js` | Image du rapport à partager (dessinée dans l'appli, numéros seulement, logos ou initiales) |
 | `colors.js` | Couleurs des équipes (d'après les logos des clubs, contraste, couleurs trop proches) |
 | `data/club-colors.json` | Couleurs des clubs, recalculées chaque lundi par la tâche GitHub |
 | `scripts/club_colors.py`, `.github/workflows/club-colors.yml` | Tâche GitHub « Couleurs des clubs » |

@@ -3,7 +3,7 @@
 // Une nouvelle version de l'appli s'affiche donc au lancement suivant.
 // Pense à changer CACHE à chaque mise en ligne d'une nouvelle version.
 
-const CACHE = 'hmm-v10';
+const CACHE = 'hmm-v14';
 const ASSETS = [
   './',
   './index.html',
@@ -13,6 +13,7 @@ const ASSETS = [
   './sync.js',
   './calendar.js',
   './colors.js',
+  './share-image.js',
   './data/club-colors.json',
   './vendor/fonts/oswald-latin-600-normal.woff2',
   './vendor/fonts/oswald-latin-700-normal.woff2',

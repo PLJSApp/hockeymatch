@@ -203,9 +203,11 @@ a { color: var(--green); }
 #toast {
   position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top)); transform: translateX(-50%) translateY(-120%);
   background: #111816; color: #fff; padding: 10px 16px; border-radius: 999px; font-size: 14px; font-weight: 600;
-  z-index: 40; transition: transform 0.2s ease; pointer-events: none; max-width: 90vw; text-align: center;
+  z-index: 40; transition: transform 0.2s ease, opacity 0.2s ease, visibility 0s linear 0.2s; pointer-events: none; max-width: 90vw; text-align: center;
+  opacity: 0; visibility: hidden; /* caché pour de bon au repos (14/12/2026 : dépassait sous le bord) */
 }
-#toast.show { transform: translateX(-50%) translateY(0); }
+#toast:empty { display: none; }
+#toast.show { transform: translateX(-50%) translateY(0); opacity: 1; visibility: visible; transition: transform 0.2s ease, opacity 0.2s ease; }
 
 /* Étape 3 : synchro et partage */
 .pill.ok { background: var(--green-soft); color: var(--green-dark); }
@@ -513,3 +515,61 @@ body.tableau #app { max-width: none; height: 100dvh; min-height: 0; box-sizing: 
 .lv-break .lv-c-main { padding-left: 14px; padding-right: 14px; }
 .lv-break .lv-controls { grid-template-columns: 72px minmax(0, 1fr) 72px; }
 .lv-break .lv-c-small { background: rgba(0, 0, 0, 0.25); }
+
+/* Timeline V4 (14/12/2026) : une colonne par équipe, temps au milieu, en-tête par période */
+.tl2 { background: var(--card); border-radius: 14px; overflow: hidden; }
+.tl-head { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; padding: 10px 12px; background: var(--bg); font-weight: 700; font-size: 14px; }
+.tl-head span:nth-child(2) { font-family: 'Oswald', 'Arial Narrow', sans-serif; font-size: 20px; color: var(--text); }
+.tl-head span:last-child { text-align: right; }
+.tl-ph { display: flex; justify-content: space-between; background: var(--green); color: #fff; font-size: 13px; font-weight: 700; padding: 5px 12px; }
+.tl-ph .num { font-family: 'Oswald', 'Arial Narrow', sans-serif; }
+.tv { display: grid; grid-template-columns: minmax(0, 1fr) 52px minmax(0, 1fr); align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line); min-height: 44px; font-size: 14px; }
+.tv .t { text-align: center; font-size: 13px; color: var(--text-3); }
+.tv.mid { grid-template-columns: 1fr 52px 1fr; }
+.tv.mid .what { grid-column: 1 / 4; text-align: center; color: var(--text-3); font-size: 13px; }
+.tv.mid .t { display: none; }
+.tv .ev { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tv .ev.rt { flex-direction: row-reverse; text-align: right; }
+.tv .what { min-width: 0; line-height: 1.25; }
+.tv .what small { display: block; color: var(--text-3); font-size: 12px; }
+.tv.void { color: var(--text-3); }
+.tv.void .what, .tv.void .tl-tag { text-decoration: line-through; }
+.tl-sc { font-family: 'Oswald', 'Arial Narrow', sans-serif; font-size: 15px; font-weight: 700; color: #fff; padding: 1px 7px; border-radius: 6px; flex: none; }
+.tl-tag { font-size: 12px; font-weight: 700; flex: none; }
+.tl-card { width: 10px; height: 14px; border-radius: 2px; flex: none; }
+.tl-pc { font-size: 12px; font-weight: 700; color: var(--orange-text); background: var(--orange-bg); border-radius: 6px; padding: 2px 7px; flex: none; }
+.tl-missing { height: 36px; border: 0; border-radius: 10px; background: #C8382B; color: #fff; font-size: 14px; font-weight: 700; padding: 0 12px; }
+.tl-toggle { display: block; width: 100%; height: 44px; border: 0; border-top: 1px solid var(--line); background: var(--card); color: var(--green); font-size: 14px; font-weight: 600; }
+
+/* Rapport V4 */
+.rp { background: var(--card); border-radius: 14px; overflow: hidden; padding-top: 10px; }
+.rp-meta { text-align: center; font-size: 13px; color: var(--text-3); padding: 0 12px; }
+.rp-score { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; padding: 8px 12px 4px; }
+.rp-tm { font-weight: 700; font-size: 14px; text-align: center; line-height: 1.2; }
+.rp-n { font-family: 'Oswald', 'Arial Narrow', sans-serif; font-size: 40px; font-weight: 700; }
+.rp-sec { font-size: 12px; font-weight: 700; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.4px; padding: 14px 14px 4px; }
+.rp-row { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; padding: 4px 14px; font-size: 14px; }
+.rp-row .mid { text-align: center; color: var(--text-3); font-size: 13px; min-width: 120px; }
+.rp-row > span:last-child { text-align: right; }
+.rp-row .num { font-family: 'Oswald', 'Arial Narrow', sans-serif; font-size: 16px; }
+.rp-q { color: #C8382B; }
+.rp-card { display: inline-block; width: 9px; height: 13px; border-radius: 2px; vertical-align: -2px; margin: 0 5px; }
+.rp-none { text-align: center; font-size: 13px; color: var(--text-3); padding: 2px 14px; }
+.rp-team { margin: 4px 14px 10px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.rp-team-h { color: #fff; font-size: 13px; font-weight: 700; padding: 5px 10px; }
+.rp-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; }
+.rp-chips .num { font-family: 'Oswald', 'Arial Narrow', sans-serif; font-size: 15px; min-width: 30px; text-align: center; padding: 2px 6px; border-radius: 6px; background: var(--bg); }
+.rp-chips i { font-style: normal; font-family: -apple-system, system-ui, sans-serif; font-size: 10px; font-weight: 700; margin-left: 3px; color: var(--text-2); }
+.rp .tl-toggle { margin-top: 4px; }
+
+/* Rapport V5 : déroulé unique (buts, cartons, strokes) */
+.rp-flow { border-top: 1px solid var(--line); }
+.rp-flow .tv { min-height: 40px; padding: 6px 10px; }
+.rp-cc { display: inline-flex; align-items: center; gap: 4px; margin: 0 4px; }
+.rp-row > span:last-child .rp-cc { margin: 0 0 0 8px; }
+.rp-row > span:first-child .rp-cc { margin: 0 8px 0 0; }
+
+/* Rapport : logos au-dessus des noms d'équipe */
+.rp-tm { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.rp-badge { position: relative; width: 52px; height: 52px; border-radius: 12px; border: 1px solid var(--line); background: #fff; display: flex; align-items: center; justify-content: center; font-family: 'Oswald', 'Arial Narrow', sans-serif; font-size: 20px; font-weight: 700; }
+.logo.rp-logo { position: absolute; inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); border-radius: 9px; }

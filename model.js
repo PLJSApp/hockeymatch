@@ -551,52 +551,110 @@ export function goalHistory(m, teamId) {
     }));
 }
 
-// MARK: - Rapport texte
+// MARK: - Rapport (V4, 14/12/2026)
+// Le rapport ne contient jamais de noms : numéros seulement. Les annulations n'y figurent pas.
 
-export function reportText(m) {
-  const score = currentScore(m);
-  const pcs = currentPCs(m);
-  const strokes = currentStrokes(m);
-  const A = m.teamA.name;
-  const B = m.teamB.name;
-  const lines = [];
+/// Numéro seul (« #9 »), ou null si pas de joueur.
+function numOnly(m, teamId, playerId) {
+  const p = teamById(m, teamId)?.players.find((x) => x.id === playerId);
+  return p ? `#${p.number}` : null;
+}
 
-  lines.push(`Match: ${A} vs ${B}`);
-  lines.push(`Format: ${formatOf(m).label}${formatOf(m).indoor ? ' (indoor)' : ''}`);
-  if (m.info?.pool) lines.push(`Compétition: ${m.info.pool}`);
-  if (m.info?.date) lines.push(`Date: ${m.info.date.split('-').reverse().join('/')}${m.info.time ? ' ' + m.info.time : ''}`);
-  if (m.info?.venue) lines.push(`Lieu: ${m.info.venue}`);
-  lines.push(`Score: ${A} ${score.a} - ${score.b} ${B}`);
-  for (const p of scorePerPeriod(m)) lines.push(`  ${p.label} : ${p.a} - ${p.b}`);
-  lines.push(`Penalty Corners: ${A} ${pcs.a} - ${pcs.b} ${B}`);
-  lines.push(`Strokes: ${A} ${strokes.a} - ${strokes.b} ${B}`);
-  lines.push('');
-
-  for (const team of [m.teamA, m.teamB]) {
-    lines.push(`Équipe: ${team.name}`);
-    for (const p of [...team.players].sort((x, y) => x.number - y.number)) {
-      let badge = '';
-      if (p.isGK && p.isCaptain) badge = ' [GK · C]';
-      else if (p.isGK) badge = ' [GK]';
-      else if (p.isCaptain) badge = ' [C]';
-      lines.push(`  #${p.number}${p.name ? '  ' + p.name : ''}${badge}`);
-    }
-    lines.push('');
-  }
-
-  lines.push('Timeline:');
+/// Buts valides, du plus ancien au plus récent, avec le score juste après chaque but.
+export function goalsWithScore(m) {
+  let a = 0, b = 0;
+  const out = [];
   for (const e of sortedEventsOldestFirst(m)) {
-    const prefix = isValidEvent(e) ? '' : '[ANNULÉ] ';
-    let line = `- ${prefix}[${eventTimeLabel(m, e)}] ${eventTitle(e)}`;
-    const t = teamName(m, e.teamId);
-    const p = playerLabel(m, e.teamId, e.playerId);
-    if (t) line += ` - ${t}`;
-    if (p) line += ` - ${p}`;
-    if (e.type === 'cardGreen' || e.type === 'cardYellow') line += ` - ${formatMMSS(cardDuration(m, e))}`;
-    else if (e.type === 'matchEdit' && e.note) line += ` (${e.note})`;
-    lines.push(line);
+    if (!isValidEvent(e) || e.type !== 'goal') continue;
+    if (e.teamId === m.teamA.id) a++; else if (e.teamId === m.teamB.id) b++; else continue;
+    out.push({ e, side: e.teamId === m.teamA.id ? 'A' : 'B', score: `${a}-${b}` });
   }
-  return lines.join('\n');
+  return out;
+}
+
+export const CARD_TYPES = ['cardGreen', 'cardYellow', 'cardRed'];
+
+/// 300 -> « 5' », 150 -> « 2'30 »
+export function minutesLabel(sec) {
+  const mm = Math.floor(sec / 60), ss = Math.round(sec % 60);
+  return ss ? `${mm}'${String(ss).padStart(2, '0')}` : `${mm}'`;
+}
+
+export function cardShort(m, e) {
+  if (e.type === 'cardGreen') return `V ${minutesLabel(cardDuration(m, e))}`;
+  if (e.type === 'cardYellow') return `J ${minutesLabel(cardDuration(m, e))}`;
+  return 'R';
+}
+
+export function reportData(m) {
+  const side = (e) => (e.teamId === m.teamA.id ? 'A' : 'B');
+  const valid = sortedEventsOldestFirst(m).filter(isValidEvent);
+  const cards = valid.filter((e) => CARD_TYPES.includes(e.type));
+  const byType = (t) => Object.fromEntries(CARD_TYPES.map((k) => [k, cards.filter((e) => e.teamId === t.id && e.type === k).length]));
+  const lineup = (team) => [...team.players].sort((x, y) => x.number - y.number)
+    .map((p) => ({ number: p.number, gk: !!p.isGK, c: !!p.isCaptain }));
+  const scoreAfter = new Map(goalsWithScore(m).map((g) => [g.e.id, g.score]));
+  // Déroulé : buts, cartons, strokes et PC dans l'ordre du match (V5, 14/12/2026 ; PC ajoutés à la demande de Piet).
+  const flow = valid
+    .filter((e) => e.teamId && (e.type === 'goal' || e.type === 'stroke' || e.type === 'penaltyCorner' || CARD_TYPES.includes(e.type)))
+    .map((e) => ({
+      period: e.periodIndex, side: side(e), type: e.type, time: formatMMSS(e.secondsIntoPeriod),
+      num: numOnly(m, e.teamId, e.playerId),
+      score: e.type === 'goal' ? scoreAfter.get(e.id) : null,
+      dur: CARD_TYPES.includes(e.type) && e.type !== 'cardRed' ? minutesLabel(cardDuration(m, e)) : null,
+    }));
+  return {
+    score: currentScore(m),
+    periods: scorePerPeriod(m),
+    pcs: currentPCs(m),
+    strokes: currentStrokes(m),
+    cardsA: byType(m.teamA),
+    cardsB: byType(m.teamB),
+    flow,
+    lineupA: lineup(m.teamA),
+    lineupB: lineup(m.teamB),
+  };
+}
+
+const FLOW_WORD = { goal: 'But', stroke: 'Stroke', penaltyCorner: 'PC', cardGreen: 'Vert', cardYellow: 'Jaune', cardRed: 'Rouge' };
+
+/// « But #9 », « Jaune #4 », « Stroke », « But ? »
+export function flowLabel(f) {
+  if (f.type === 'goal') return `But ${f.num || '?'}`;
+  return f.num ? `${FLOW_WORD[f.type]} ${f.num}` : FLOW_WORD[f.type];
+}
+
+/// Texte copié / partagé (WhatsApp) : numéros seulement, sans annulations, dans l'ordre du match.
+export function reportText(m) {
+  const d = reportData(m);
+  const A = m.teamA.name, B = m.teamB.name;
+  const L = [];
+  L.push(`${A} ${d.score.a}-${d.score.b} ${B}`);
+  const meta = [m.info?.pool, m.info?.date ? m.info.date.split('-').reverse().join('/') + (m.info.time ? ' ' + m.info.time : '') : null, m.info?.venue].filter(Boolean);
+  if (meta.length) L.push(meta.join(' · '));
+  d.periods.forEach((p, i) => {
+    const list = d.flow.filter((f) => f.period === i);
+    if (!list.length && !(p.a || p.b)) return;
+    L.push('');
+    L.push(`${p.label} (${p.a}-${p.b})`);
+    for (const f of list) {
+      const team = f.side === 'A' ? A : B;
+      const extra = f.score ? ` (${f.score})` : f.dur ? ` ${f.dur}` : '';
+      L.push(`${f.time}  ${team} : ${flowLabel(f)}${extra}`);
+    }
+  });
+  if (!d.flow.length) { L.push(''); L.push('Aucun événement'); }
+  L.push('');
+  const cardTxt = (c) => [['cardGreen', 'V'], ['cardYellow', 'J'], ['cardRed', 'R']].filter(([k]) => c[k]).map(([k, l]) => `${c[k]}${l}`).join(' ') || '0';
+  L.push(`PC ${d.pcs.a}-${d.pcs.b} · Strokes ${d.strokes.a}-${d.strokes.b} · Cartons ${cardTxt(d.cardsA)} / ${cardTxt(d.cardsB)}`);
+  const lu = (arr) => arr.map((p) => `${p.number}${p.gk ? ' GK' : ''}${p.c ? ' C' : ''}`).join(', ');
+  if (d.lineupA.length || d.lineupB.length) {
+    L.push('');
+    L.push('Compositions');
+    L.push(`${A} : ${lu(d.lineupA) || '-'}`);
+    L.push(`${B} : ${lu(d.lineupB) || '-'}`);
+  }
+  return L.join('\n');
 }
 
 // MARK: - Vue publique (parents)

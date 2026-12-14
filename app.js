@@ -6,6 +6,7 @@ import * as M from './model.js';
 import * as Sync from './sync.js';
 import * as Cal from './calendar.js';
 import * as Colors from './colors.js';
+import * as ShareImg from './share-image.js';
 
 const app = document.getElementById('app');
 const sheetRoot = document.getElementById('sheet');
@@ -924,6 +925,147 @@ function bigPlayerGrid(m, key, action, extraAttrs = '') {
   </div>`;
 }
 
+// MARK: - Timeline et rapport (V4, 14/12/2026)
+
+const EV_COLORS = { cardGreen: '#1E9E55', cardYellow: '#E0B100', cardRed: '#D3392C' };
+
+function timelineSheetBody(m) {
+  const showAll = !!ui.timelineAll;
+  const cA = Colors.teamColor(m, 'A'), cB = Colors.teamColor(m, 'B');
+  const scoreAfter = new Map(M.goalsWithScore(m).map((g) => [g.e.id, g.score]));
+  const hiddenCount = m.events.filter((e) => e.type !== 'periodStart' && (!M.isValidEvent(e) || e.type === 'matchEdit')).length;
+  const show = (e) => {
+    if (e.type === 'periodStart') return false;
+    if (!M.isValidEvent(e) || e.type === 'matchEdit') return showAll;
+    return true;
+  };
+  const evs = M.sortedEventsOldestFirst(m).filter(show);
+  const started = new Set(m.events.filter((e) => e.type === 'periodStart').map((e) => e.periodIndex));
+  const perScore = M.scorePerPeriod(m);
+  const periods = [];
+  for (let i = 0; i < M.totalPeriods(m); i++) {
+    const list = evs.filter((e) => e.periodIndex === i);
+    if (list.length || started.has(i)) periods.push({ i, list });
+  }
+
+  const row = (e) => {
+    const valid = M.isValidEvent(e);
+    const time = `<span class="t num">${esc(M.formatMMSS(e.secondsIntoPeriod))}</span>`;
+    if (!e.teamId) {
+      const note = e.type === 'matchEdit' && e.note ? ` (${e.note})` : '';
+      return `<div class="tv mid"><span class="what">${esc(M.eventTitle(e) + note)}</span>${time}<span></span></div>`;
+    }
+    const side = e.teamId === m.teamA.id ? 'A' : 'B';
+    const color = side === 'A' ? cA : cB;
+    const who = M.playerLabel(m, e.teamId, e.playerId);
+    let mark = '', text = '';
+    if (e.type === 'goal') {
+      mark = valid ? `<span class="tl-sc" style="background:${color}">${scoreAfter.get(e.id) || ''}</span>` : '<span class="tl-tag">But</span>';
+      text = who ? esc(who) : (valid ? `<button class="tl-missing" data-action="attach-scorer" data-id="${esc(e.id)}">Buteur ?</button>` : 'buteur ?');
+    } else if (M.CARD_TYPES.includes(e.type)) {
+      mark = `<span class="tl-card" style="background:${EV_COLORS[e.type]}"></span>`;
+      const kind = { cardGreen: 'Vert', cardYellow: 'Jaune', cardRed: 'Rouge' }[e.type];
+      const dur = e.type === 'cardRed' ? '' : ' ' + M.minutesLabel(M.cardDuration(m, e));
+      text = `${kind}${dur}${who ? `<small>${esc(who)}</small>` : ''}`;
+    } else if (e.type === 'penaltyCorner') {
+      mark = '<span class="tl-pc">PC</span>';
+    } else if (e.type === 'stroke') {
+      mark = '<span class="tl-pc">Stroke</span>';
+      if (who) text = esc(who);
+    } else {
+      text = esc(M.eventTitle(e));
+    }
+    const cell = `<span class="ev ${side === 'B' ? 'rt' : ''}">${mark}${text ? `<span class="what">${text}</span>` : ''}</span>`;
+    return `<div class="tv ${valid ? '' : 'void'}">${side === 'A' ? cell : '<span></span>'}${time}${side === 'B' ? cell : '<span></span>'}</div>`;
+  };
+
+  const score = M.currentScore(m);
+  const blocks = periods.reverse().map(({ i, list }) => `
+    <div class="tl-ph"><span>${esc(M.periodLabelFromIndex(m, i))}</span><span class="num">${perScore[i].a} - ${perScore[i].b}</span></div>
+    ${list.length ? list.slice().reverse().map(row).join('') : '<div class="tv mid"><span class="what hint">Aucun événement</span></div>'}`).join('');
+  const shortA = Colors.clubOf(m.teamA.name) || m.teamA.name;
+  const shortB = Colors.clubOf(m.teamB.name) || m.teamB.name;
+  return `
+    <div class="topbar">
+      <div class="side"></div>
+      <h1>Timeline</h1>
+      <div class="side right"><button class="linkbtn bold" data-action="close-sheet">OK</button></div>
+    </div>
+    <div class="tl2">
+      <div class="tl-head"><span style="color:${cA}">${esc(shortA)}</span><span class="num">${score.a} - ${score.b}</span><span style="color:${cB}">${esc(shortB)}</span></div>
+      ${blocks || '<div class="tv mid"><span class="what hint">Le match n\'a pas commencé</span></div>'}
+      ${hiddenCount ? `<button class="tl-toggle" data-action="timeline-all">${showAll ? 'Cacher' : 'Voir'} les annulations et modifications (${hiddenCount})</button>` : ''}
+    </div>`;
+}
+
+function cardChips(c) {
+  const out = M.CARD_TYPES.filter((k) => c[k]).map((k) => `<span class="rp-cc"><span class="tl-card" style="background:${EV_COLORS[k]}"></span><span class="num">${c[k]}</span></span>`).join('');
+  return out || '<span class="num">0</span>';
+}
+
+/// Logo du club, ou ses initiales si le logo manque ou ne charge pas (hors ligne).
+function rpBadge(url, teamName, color) {
+  const club = Colors.clubOf(teamName) || teamName;
+  const ini = club.split(/\s+/).filter(Boolean).map((x) => x[0]).join('').slice(0, 3).toUpperCase();
+  return `<span class="rp-badge" style="color:${color}"><span>${esc(ini)}</span>${logoImg(url, 'logo rp-logo')}</span>`;
+}
+
+function reportSheetBody(m) {
+  const d = M.reportData(m);
+  const cA = Colors.teamColor(m, 'A'), cB = Colors.teamColor(m, 'B');
+  const meta = [m.info?.pool, m.info?.date ? m.info.date.split('-').reverse().join('/') + (m.info.time ? ' ' + m.info.time : '') : null, m.info?.venue].filter(Boolean).join(' · ');
+  const row = (f) => {
+    const color = f.side === 'A' ? cA : cB;
+    let mark = '';
+    if (f.type === 'goal') mark = `<span class="tl-sc" style="background:${color}">${f.score}</span>`;
+    else if (f.type === 'stroke') mark = '<span class="tl-pc">Stroke</span>';
+    else if (f.type === 'penaltyCorner') mark = '<span class="tl-pc">PC</span>';
+    else mark = `<span class="tl-card" style="background:${EV_COLORS[f.type]}"></span>`;
+    const label = (f.type === 'stroke' || f.type === 'penaltyCorner' ? esc(f.num || '') : esc(M.flowLabel(f))).replace(/ \?$/, ' <b class="rp-q">?</b>') + (f.dur ? ` · ${esc(f.dur)}` : '');
+    const cell = `<span class="ev ${f.side === 'B' ? 'rt' : ''}">${mark}${label ? `<span class="what">${label}</span>` : ''}</span>`;
+    return `<div class="tv">${f.side === 'A' ? cell : '<span></span>'}<span class="t num">${esc(f.time)}</span>${f.side === 'B' ? cell : '<span></span>'}</div>`;
+  };
+  const flow = d.periods.map((p, i) => {
+    const list = d.flow.filter((f) => f.period === i);
+    if (!list.length && !(p.a || p.b)) return '';
+    return `<div class="tl-ph"><span>${esc(p.label)}</span><span class="num">${p.a} - ${p.b}</span></div>${list.map(row).join('')}`;
+  }).join('') || '<div class="rp-none">Aucun événement</div>';
+  const stat = (a, label, b) => `<div class="rp-row"><span class="num">${a}</span><span class="mid">${label}</span><span class="num">${b}</span></div>`;
+  const lineup = (team, list, color) => `
+    <div class="rp-team">
+      <div class="rp-team-h" style="background:${color}">${esc(team.name)} · ${list.length} joueur${list.length > 1 ? 's' : ''}</div>
+      <div class="rp-chips">${list.map((p) => `<span class="num">${p.number}${p.gk ? '<i>GK</i>' : ''}${p.c ? '<i>C</i>' : ''}</span>`).join('') || '<span class="rp-none">Aucun joueur</span>'}</div>
+    </div>`;
+  return `
+    <div class="topbar">
+      <div class="side"></div>
+      <h1>Rapport</h1>
+      <div class="side right"><button class="linkbtn bold" data-action="close-sheet">OK</button></div>
+    </div>
+    <div class="rp">
+      ${meta ? `<div class="rp-meta">${esc(meta)}</div>` : ''}
+      <div class="rp-score">
+        <span class="rp-tm" style="color:${cA}">${rpBadge(m.info?.logoA, m.teamA.name, cA)}${esc(m.teamA.name)}</span>
+        <span class="rp-n num">${d.score.a} - ${d.score.b}</span>
+        <span class="rp-tm" style="color:${cB}">${rpBadge(m.info?.logoB, m.teamB.name, cB)}${esc(m.teamB.name)}</span>
+      </div>
+      <div class="rp-sec">Déroulé du match</div>
+      <div class="rp-flow">${flow}</div>
+      <div class="rp-sec">Stats</div>
+      ${stat(d.pcs.a, 'Penalty corners', d.pcs.b)}
+      ${stat(d.strokes.a, 'Strokes', d.strokes.b)}
+      <div class="rp-row"><span>${cardChips(d.cardsA)}</span><span class="mid">Cartons</span><span>${cardChips(d.cardsB)}</span></div>
+      <div class="rp-sec">Compositions</div>
+      ${lineup(m.teamA, d.lineupA, cA)}
+      ${lineup(m.teamB, d.lineupB, cB)}
+      <button class="tl-toggle" data-action="timeline">Timeline complète ›</button>
+    </div>
+    <div class="row2">
+      <button class="btn primary" data-action="share-image">Partager l'image</button>
+      <button class="btn outline" data-action="copy-report">Copier le texte</button>
+    </div>`;
+}
+
 function renderSheet() {
   const s = ui.sheet;
   if (!s) { sheetRoot.innerHTML = ''; return; }
@@ -1046,46 +1188,12 @@ function renderSheet() {
     }
 
     case 'timeline': {
-      const items = M.sortedEventsNewestFirst(m).map((e) => {
-        const valid = M.isValidEvent(e);
-        const color = { goal: '#0B6E4F', cardGreen: '#1E9E55', cardYellow: '#E0B100', cardRed: '#D3392C', penaltyCorner: '#E07A1F', stroke: '#5C6763' }[e.type] || '#C9D2CE';
-        const who = [M.teamName(m, e.teamId), M.playerLabel(m, e.teamId, e.playerId)].filter(Boolean).join(' · ');
-        let extra = '';
-        if (e.type === 'cardGreen' || e.type === 'cardYellow') extra = ` (${M.formatMMSS(M.cardDuration(m, e))})`;
-        const missing = valid && e.type === 'goal' && !e.playerId;
-        const whoText = missing ? `${M.teamName(m, e.teamId)} · buteur non renseigné` : who;
-        return `<div class="it ${valid ? '' : 'void'} ${missing ? 'missing' : ''}">
-          <span class="dot" style="background:${color}"></span>
-          <span class="t num">${esc(M.eventTimeLabel(m, e))}</span>
-          <span class="what">${esc(M.eventTitle(e) + extra)}${valid ? '' : ' · annulé'}${whoText ? `<small>${esc(whoText)}</small>` : ''}
-            ${missing ? `<button class="attach-btn" data-action="attach-scorer" data-id="${esc(e.id)}">Ajouter le buteur</button>` : ''}</span>
-        </div>`;
-      }).join('');
-      const nMissing = m.events.filter((e) => M.isValidEvent(e) && e.type === 'goal' && !e.playerId).length;
-      body = `
-        <div class="topbar">
-          <div class="side"></div>
-          <h1>Timeline</h1>
-          <div class="side right"><button class="linkbtn bold" data-action="close-sheet">OK</button></div>
-        </div>
-        ${nMissing ? `<div class="info-note">${nMissing} but${nMissing > 1 ? 's' : ''} sans buteur. Touche « Ajouter le buteur » quand le jeu est arrêté.</div>` : ''}
-        <div class="tl">${items || '<div class="it">Aucun événement</div>'}</div>`;
+      body = timelineSheetBody(m);
       break;
     }
 
     case 'report':
-      body = `
-        <div class="topbar">
-          <div class="side"></div>
-          <h1>Rapport</h1>
-          <div class="side right"><button class="linkbtn bold" data-action="close-sheet">OK</button></div>
-        </div>
-        <pre class="report">${esc(M.reportText(m))}</pre>
-        <div class="row2">
-          <button class="btn primary" data-action="copy-report">Copier</button>
-          <button class="btn outline" data-action="share-report">Partager…</button>
-        </div>
-        <div class="hint" style="text-align:center">Le rapport PDF arrive à l'étape 4.</div>`;
+      body = reportSheetBody(m);
       break;
 
     case 'calendar':
@@ -1442,8 +1550,14 @@ const actions = {
   },
 
   // Timeline / rapport
-  'timeline': () => { ui.sheet = { kind: 'timeline' }; renderSheet(); },
-  'report': () => { ui.sheet = { kind: 'report' }; renderSheet(); },
+  'timeline': () => { ui.timelineAll = false; ui.sheet = { kind: 'timeline' }; renderSheet(); },
+  'timeline-all': () => { ui.timelineAll = !ui.timelineAll; renderSheet(); },
+  'report': () => {
+    ui.sheet = { kind: 'report' };
+    renderSheet();
+    const m = currentMatch();
+    if (m) ShareImg.prepare(m).catch(() => {}); // image prête avant le tap (Safari)
+  },
   'copy-report': async () => {
     try {
       await navigator.clipboard.writeText(M.reportText(currentMatch()));
@@ -1459,6 +1573,21 @@ const actions = {
       try { await navigator.share({ title: `${m.teamA.name} vs ${m.teamB.name}`, text }); } catch { /* annulé */ }
     } else {
       actions['copy-report']();
+    }
+  },
+  'share-image': async () => {
+    const m = currentMatch();
+    if (!m) return;
+    toast('Préparation de l\'image…');
+    try {
+      const res = await ShareImg.shareReportImage(m);
+      if (res === 'downloaded') toast('Image téléchargée');
+      else if (res === 'shared') toast('Image partagée');
+    } catch (err) {
+      console.error(err);
+      // Safari refuse le partage s'il arrive trop longtemps après le tap : l'image est prête maintenant.
+      if (err?.name === 'NotAllowedError') toast('Image prête : touche encore « Partager l\'image »');
+      else toast('Impossible de créer l\'image');
     }
   },
 
