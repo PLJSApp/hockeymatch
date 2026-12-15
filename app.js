@@ -605,8 +605,15 @@ function accountView() {
         <span class="hint" id="acc-msg" style="color:var(--red-text)"></span>
       </div>
       <button class="btn primary block" data-action="login">Se connecter</button>
-      <button class="btn block" data-action="signup">Créer un compte</button>
-      <div class="hint" style="padding:0 4px">Le compte sert à sauvegarder tes matchs en ligne et à les partager avec les parents. Les parents n'ont pas besoin de compte.</div>`;
+      <div class="panel">
+        <b>Pas encore de compte ?</b>
+        <span class="hint">Remplis ton e-mail et un mot de passe ci-dessus, ajoute le code du club, puis crée ton compte.</span>
+        <label class="hint" for="acc-code">Code du club</label>
+        <input class="input" id="acc-code" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(ui.accCode || '')}">
+        <button class="btn outline block" data-action="signup">Créer un compte</button>
+        <span class="hint">Pas de code ? <a href="mailto:hockeymatchapp@icloud.com?subject=${encodeURIComponent('Demande de code HockeyMatch')}">Demande-le à hockeymatchapp@icloud.com</a></span>
+      </div>
+      <div class="hint" style="padding:0 4px">Le compte sert à sauvegarder tes matchs en ligne et à les partager avec les parents. Les parents n'ont pas besoin de compte. Sans compte, l'appli marche sur ce téléphone.</div>`;
   }
   return `
     <div class="topbar">
@@ -638,10 +645,16 @@ function accountView() {
 async function accountSubmit(mode) {
   const email = document.getElementById('acc-email')?.value || '';
   const pass = document.getElementById('acc-pass')?.value || '';
+  const code = (document.getElementById('acc-code')?.value || '').trim();
   const msg = document.getElementById('acc-msg');
   ui.accEmail = email;
+  ui.accCode = code;
   if (!email.includes('@') || pass.length < 6) {
     msg.textContent = 'Indique un e-mail valide et un mot de passe de 6 caractères minimum.';
+    return;
+  }
+  if (mode === 'up' && !code) {
+    msg.textContent = 'Indique le code du club pour créer un compte.';
     return;
   }
   msg.textContent = mode === 'in' ? 'Connexion…' : 'Création du compte…';
@@ -653,7 +666,7 @@ async function accountSubmit(mode) {
       ui.afterLogin = null;
       go(back || '#/compte');
     } else {
-      const needsConfirm = await Sync.signUp(email, pass);
+      const needsConfirm = await Sync.signUp(email, pass, code);
       msg.style.color = 'var(--green-dark)';
       msg.textContent = needsConfirm
         ? "Compte créé. Ouvre l'e-mail de confirmation, clique sur le lien, puis reviens ici et connecte-toi."

@@ -69,6 +69,8 @@ function frenchError(err) {
   if (/User already registered/i.test(msg)) return 'Un compte existe déjà avec cet e-mail. Connecte-toi.';
   if (/Password should be at least/i.test(msg)) return 'Le mot de passe doit contenir au moins 6 caractères.';
   if (/rate limit/i.test(msg)) return 'Trop de tentatives. Réessaie dans quelques minutes.';
+  if (/code du club/i.test(msg)) return 'Code du club incorrect. Demande-le à hockeymatchapp@icloud.com.';
+  if (/Signups not allowed/i.test(msg)) return 'Les inscriptions sont fermées. Demande un compte à hockeymatchapp@icloud.com.';
   if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) return 'Pas de connexion internet.';
   return msg;
 }
@@ -105,12 +107,13 @@ export async function signIn(email, password) {
 }
 
 /// Retourne true si un e-mail de confirmation a été envoyé (compte pas encore actif).
-export async function signUp(email, password) {
+/// Le code du club est vérifié par Supabase (crochet « Before User Created ») : sans le bon code, pas de compte.
+export async function signUp(email, password, clubCode) {
   if (!sb) throw new Error('Synchronisation indisponible');
   const { data, error } = await sb.auth.signUp({
     email: email.trim(),
     password,
-    options: { emailRedirectTo: appBaseUrl() },
+    options: { emailRedirectTo: appBaseUrl(), data: { club_code: (clubCode || '').trim() } },
   });
   if (error) throw new Error(frenchError(error));
   return !data.session;

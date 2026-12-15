@@ -26,6 +26,7 @@ Version web (PWA) de HockeyMatchManager.
 | `vendor/` | Bibliothèques Supabase et QR code (copiées pour marcher hors ligne) |
 | `supabase/schema.sql` | Tables et règles de sécurité, à exécuter une fois dans Supabase |
 | `supabase/confidentialite-2026-12-14.sql` | Suppression du compte, effacement automatique (tâche de nuit), nettoyage des noms déjà en ligne |
+| `supabase/inscription-code-club.sql` | Création de compte avec le code du club (crochet Supabase « Before User Created ») |
 | `confidentialite.html` | Page « vos données », liée depuis l'écran Compte et la page parents |
 
 ## Tester sur ton Mac
@@ -70,3 +71,9 @@ Le fichier de la tâche n'est pas dans ce dossier iCloud (macOS cache les dossie
 - Arrêter un partage vide la copie des parents tout de suite.
 - Bouton « Supprimer mon compte » dans l'écran Compte (fonction Supabase `delete_my_account`).
 - Projet Supabase : région eu-central-1 (Francfort). Contact : hockeymatchapp@icloud.com.
+
+## Création de compte avec le code du club (15/12/2026, cache hmm-v17)
+
+- « Créer un compte » demande le code du club. Supabase le vérifie avant de créer le compte (Authentication > Hooks > Before User Created > fonction `public.hmm_verifier_inscription`). Sans le bon code : « Code du club incorrect ».
+- Le code est rangé dans la table `public.hmm_config` (clé `club_code`), lisible seulement par Supabase Auth. Il n'est jamais dans ce dossier ni sur GitHub. Le changer : `update public.hmm_config set value = 'NOUVEAU-CODE' where key = 'club_code';`
+- « Allow new users to sign up » reste activé dans Supabase. « Add user » du tableau de bord est refusé tant que le crochet est actif.
