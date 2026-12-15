@@ -15,9 +15,16 @@
     .privacy ul { padding-left: 20px; }
     .privacy .hint { font-size: 13px; }
     .privacy a { color: var(--green-dark); }
+    .privacy-bar { position: sticky; top: 0; z-index: 5; background: var(--bg, #F3F5F7); padding-top: env(safe-area-inset-top); }
+    .privacy-bar .inner { max-width: 680px; margin: 0 auto; padding: 0 12px; }
+    .privacy { padding-top: 8px; }
   </style>
 </head>
 <body>
+  <div class="privacy-bar"><div class="inner topbar">
+    <div class="side"><a class="linkbtn" id="back" href="./#/compte"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg> Retour</a></div>
+    <div class="side right"></div>
+  </div></div>
   <main class="privacy">
     <h1>HockeyMatch : vos données</h1>
     <p class="hint">Mis à jour le 14 décembre 2026</p>
@@ -45,5 +52,13 @@
     <h2>Ce que l'appli n'est pas</h2>
     <p>HockeyMatch ne remplace pas la feuille de match officielle. Le chrono, le score et les suspensions affichés sont une aide : en cas de désaccord, c'est la décision des arbitres et la feuille officielle qui comptent. L'appli est fournie telle quelle, sans garantie de fonctionnement.</p>
   </main>
+  <script>
+    // Retour : revient à l'écran d'où l'on vient (Compte dans l'appli, ou page de suivi des parents)
+    document.getElementById('back').addEventListener('click', (e) => {
+      let fromHere = false;
+      try { fromHere = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch { /* rien */ }
+      if (fromHere && history.length > 1) { e.preventDefault(); history.back(); }
+    });
+  </script>
 </body>
 </html>

@@ -13,11 +13,18 @@ create table if not exists public.hmm_config (
 alter table public.hmm_config enable row level security;
 revoke all on public.hmm_config from anon, authenticated, public;
 grant select on public.hmm_config to supabase_auth_admin;
+-- Les règles RLS s'appliquent aussi à Supabase Auth : sans cette règle, il ne voit aucune ligne (corrigé le 15/12/2026)
+drop policy if exists "auth lit la config" on public.hmm_config;
+create policy "auth lit la config" on public.hmm_config
+  for select to supabase_auth_admin using (true);
 
--- 2. Le code du club : remplace CODE-A-CHOISIR par ton code AVANT de lancer
+-- 2. Le code du club. Lance ce fichier tel quel, PUIS, dans une autre requête, avec ton code :
+--      insert into public.hmm_config (key, value) values ('club_code', 'TON-CODE')
+--      on conflict (key) do update set value = excluded.value;
 --    (majuscules ou minuscules : peu importe, les espaces autour sont ignorés).
+--    Cette ligne ne remplace pas un code déjà choisi :
 insert into public.hmm_config (key, value) values ('club_code', 'CODE-A-CHOISIR')
-on conflict (key) do update set value = excluded.value;
+on conflict (key) do nothing;
 
 -- 3. Le contrôle, appelé par Supabase juste avant chaque création de compte
 create or replace function public.hmm_verifier_inscription(event jsonb)
