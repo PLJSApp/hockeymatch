@@ -36,6 +36,9 @@ const deleted = new Set(loadIds(DELETED_KEY));
 let pushTimer = null;
 let pushing = false;
 let live = null;
+// Direct demandé par l'écran du match (15/12/2026) : si le compte n'est pas encore reconnecté au chargement
+// de la page, le direct s'ouvre dès que la reconnexion est faite (avant : jamais, le tableau ne suivait qu'après 30 s).
+let wantedLive = null;
 
 // MARK: - Utilitaires
 
@@ -90,14 +93,14 @@ export async function init(h) {
     state.user = session?.user ?? null;
     emit();
     // Pas d'appel Supabase directement dans ce callback (recommandation Supabase) : on décale.
-    if (state.user && state.user.id !== wasUser) setTimeout(() => fullSync(), 0);
-    if (!state.user) closeLive();
+    if (state.user && state.user.id !== wasUser) setTimeout(() => { fullSync(); resumeLive(); }, 0);
+    if (!state.user) closeLive(true); // on garde la demande : le direct reviendra après reconnexion
   });
 
   const { data } = await sb.auth.getSession();
   state.user = data.session?.user ?? null;
   emit();
-  if (state.user) fullSync();
+  if (state.user) { fullSync(); resumeLive(); }
 }
 
 // MARK: - Compte
@@ -300,9 +303,11 @@ export async function fullSync() {
 // MARK: - Direct (Realtime) : diffusion vers les parents + nombre de spectateurs
 
 export function openLive(token) {
-  if (!sb || !state.user || !token) return;
+  if (!token) return;
+  wantedLive = token;
+  if (!sb || !state.user) return; // reconnexion pas encore faite : resumeLive() s'en chargera
   if (live?.token === token) return;
-  closeLive();
+  closeLive(true);
   const channel = sb.channel('share-' + token, { config: { broadcast: { self: false }, presence: { key: 'arbitre' } } });
   live = { token, channel, joined: false };
   state.liveToken = token;
@@ -327,7 +332,14 @@ export function openLive(token) {
   });
 }
 
-export function closeLive() {
+/// Ouvre le direct demandé si le compte vient d'être reconnecté.
+function resumeLive() {
+  if (wantedLive && state.user && !live) openLive(wantedLive);
+}
+
+/// keepWanted : fermeture technique (réseau, compte) ; le direct reprendra tout seul.
+export function closeLive(keepWanted = false) {
+  if (!keepWanted) wantedLive = null;
   if (live) {
     try { sb.removeChannel(live.channel); } catch { /* déjà fermé */ }
   }
@@ -341,7 +353,7 @@ export function closeLive() {
 function reopenLive() {
   if (live && !live.joined) {
     const token = live.token;
-    closeLive();
+    closeLive(true);
     openLive(token);
   }
 }
