@@ -77,3 +77,5 @@ Le fichier de la tâche n'est pas dans ce dossier iCloud (macOS cache les dossie
 - « Créer un compte » demande le code du club. Supabase le vérifie avant de créer le compte (Authentication > Hooks > Before User Created > fonction `public.hmm_verifier_inscription`). Sans le bon code : « Code du club incorrect ».
 - Le code est rangé dans la table `public.hmm_config` (clé `club_code`), lisible seulement par Supabase Auth. Il n'est jamais dans ce dossier ni sur GitHub. Le changer : `update public.hmm_config set value = 'NOUVEAU-CODE' where key = 'club_code';`
 - « Allow new users to sign up » reste activé dans Supabase. « Add user » du tableau de bord est refusé tant que le crochet est actif.
+
+- Cache hmm-v19 (15/12/2026) : sw.js télécharge toujours les fichiers sur le serveur (cache: 'reload' à l'installation, 'no-cache' en arrière-plan). Avant, une nouvelle version pouvait garder d'anciens fichiers pendant 10 minutes sur l'iPhone.

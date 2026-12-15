@@ -1,9 +1,10 @@
 // sw.js — fonctionnement hors ligne.
 // Stratégie : on sert la copie en cache tout de suite, et on la met à jour en arrière-plan.
 // Une nouvelle version de l'appli s'affiche donc au lancement suivant.
+// Les fichiers sont toujours relus sur le serveur (pas de copie périmée du navigateur).
 // Pense à changer CACHE à chaque mise en ligne d'une nouvelle version.
 
-const CACHE = 'hmm-v18';
+const CACHE = 'hmm-v19';
 const ASSETS = [
   './',
   './index.html',
@@ -32,7 +33,10 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)));
+  // cache: 'reload' : on télécharge vraiment chaque fichier, sans reprendre une copie gardée par le navigateur
+  // (GitHub Pages autorise le navigateur à garder une page 10 minutes : sans ça, une nouvelle version
+  // pouvait contenir d'anciens fichiers, corrigé le 15/12/2026).
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))));
   self.skipWaiting();
 });
 
@@ -51,7 +55,7 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     caches.open(CACHE).then(async (cache) => {
       const cached = await cache.match(req, { ignoreSearch: true });
-      const network = fetch(req)
+      const network = fetch(req.url, { cache: 'no-cache' })
         .then((res) => {
           if (res.ok) cache.put(req, res.clone());
           return res;
