@@ -9,7 +9,7 @@ Version web (PWA) de HockeyMatchManager.
 |---|---|
 | `index.html` | Page unique de l'appli |
 | `model.js` | Données et logique de match (traduction de `SDModels.swift` et `MatchHelpers.swift`) |
-| `app.js` | Écrans Matchs, Nouveau match, Match en direct et feuilles (buteur, PC, stroke, carton, timeline, rapport) |
+| `app.js` | Écrans Matchs, Nouveau match, Match en direct et feuilles (buteur, PC, stroke, carton, timeline, rapport). Dans la timeline, toucher un événement permet de le corriger, l'annuler ou le rétablir, et « Ajouter un événement oublié » en crée un après coup ; chaque correction est gardée dans l'historique de l'événement (mention « corrigé » / « ajouté ») |
 | `styles.css` | Mise en page |
 | `manifest.webmanifest`, `icons/` | Installation sur l'écran d'accueil |
 | `sw.js` | Fonctionnement hors ligne |

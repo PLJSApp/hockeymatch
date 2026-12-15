@@ -480,6 +480,47 @@ export function undoLastEvent(m) {
   return last;
 }
 
+/// Corrections depuis la timeline (15/12/2026) : déplacer un événement à un autre moment du match.
+/// Le moment est le temps écoulé dans la période (comme dans la timeline). On ne peut pas dépasser le chrono actuel.
+export function maxSecondsFor(m, periodIndex, now = Date.now()) {
+  if (periodIndex < m.clockPeriodIndex || isMatchFinished(m)) return periodDuration(m);
+  return displayedSeconds(m, now);
+}
+
+export function setEventMoment(e, m, periodIndex, seconds) {
+  const p = Math.max(0, Math.min(periodIndex, totalPeriods(m) - 1));
+  const s = Math.max(0, Math.min(Math.round(seconds), periodDuration(m)));
+  e.periodIndex = p;
+  e.secondsIntoPeriod = s;
+  e.runningGameSeconds = p * periodDuration(m) + s;
+}
+
+/// Historique des corrections (15/12/2026) : e.history = [{ at, action, from? }]
+/// action : 'added' (ajouté après coup), 'edited' (from = l'événement avant correction), 'voided', 'restored'.
+export function eventSnapshot(e) {
+  return { type: e.type, teamId: e.teamId, playerId: e.playerId, periodIndex: e.periodIndex, secondsIntoPeriod: e.secondsIntoPeriod, durationSeconds: e.durationSeconds ?? null };
+}
+
+export function sameSnapshot(a, b) {
+  return ['type', 'teamId', 'playerId', 'periodIndex', 'secondsIntoPeriod', 'durationSeconds'].every((k) => (a[k] ?? null) === (b[k] ?? null));
+}
+
+export function logEventChange(e, action, from = null, at = Date.now()) {
+  e.history = e.history || [];
+  e.history.push(from ? { at, action, from } : { at, action });
+}
+
+/// « corrigé » ou « ajouté » pour la timeline, sinon null.
+export function editMark(e) {
+  const h = e.history || [];
+  if (h.some((x) => x.action === 'added')) return 'ajouté';
+  if (h.some((x) => x.action === 'edited' || x.action === 'restored')) return 'corrigé';
+  return null;
+}
+
+/// Types qu'on peut corriger ou ajouter depuis la timeline.
+export const EDITABLE_TYPES = ['goal', 'penaltyCorner', 'stroke', 'cardGreen', 'cardYellow', 'cardRed'];
+
 // MARK: - Comptages
 
 function countFor(m, type) {

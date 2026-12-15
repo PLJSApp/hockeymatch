@@ -988,7 +988,8 @@ function timelineSheetBody(m) {
 
   const row = (e) => {
     const valid = M.isValidEvent(e);
-    const time = `<span class="t num">${esc(M.formatMMSS(e.secondsIntoPeriod))}</span>`;
+    const mk = M.editMark(e);
+    const time = `<span class="t num">${esc(M.formatMMSS(e.secondsIntoPeriod))}${mk ? `<small class="tl-mk">${mk}</small>` : ''}</span>`;
     if (!e.teamId) {
       const note = e.type === 'matchEdit' && e.note ? ` (${e.note})` : '';
       return `<div class="tv mid"><span class="what">${esc(M.eventTitle(e) + note)}</span>${time}<span></span></div>`;
@@ -1014,7 +1015,11 @@ function timelineSheetBody(m) {
       text = esc(M.eventTitle(e));
     }
     const cell = `<span class="ev ${side === 'B' ? 'rt' : ''}">${mark}${text ? `<span class="what">${text}</span>` : ''}</span>`;
-    return `<div class="tv ${valid ? '' : 'void'}">${side === 'A' ? cell : '<span></span>'}${time}${side === 'B' ? cell : '<span></span>'}</div>`;
+    // Corrections (15/12/2026) : toucher une ligne ouvre la fenêtre de correction (ou « Rétablir » si annulée)
+    const editable = M.EDITABLE_TYPES.includes(e.type);
+    const attrs = editable ? ` data-action="ev-open" data-id="${esc(e.id)}" role="button"` : '';
+    const cls = ['tv', valid ? '' : 'void', editable ? 'tap' : '', ui.flashId === e.id ? 'flash' : ''].filter(Boolean).join(' ');
+    return `<div class="${cls}"${attrs}>${side === 'A' ? cell : '<span></span>'}${time}${side === 'B' ? cell : '<span></span>'}${editable ? '<span class="tl-chev" aria-hidden="true">›</span>' : ''}</div>`;
   };
 
   const score = M.currentScore(m);
@@ -1031,9 +1036,148 @@ function timelineSheetBody(m) {
     </div>
     <div class="tl2">
       <div class="tl-head"><span class="tl-tm" style="color:${cA}">${rpBadge(m.info?.logoA, m.teamA.name, cA)}${esc(shortA)}</span><span class="num">${score.a} - ${score.b}</span><span class="tl-tm rt" style="color:${cB}">${esc(shortB)}${rpBadge(m.info?.logoB, m.teamB.name, cB)}</span></div>
+      <button class="tl-add" data-action="ev-add">+ Ajouter un événement oublié</button>
       ${blocks || '<div class="tv mid"><span class="what hint">Le match n\'a pas commencé</span></div>'}
+      ${blocks ? '<div class="tl-hint">Touche un événement pour le corriger</div>' : ''}
       ${hiddenCount ? `<button class="tl-toggle" data-action="timeline-all">${showAll ? 'Cacher' : 'Voir'} les annulations et modifications (${hiddenCount})</button>` : ''}
     </div>`;
+}
+
+// MARK: - Corriger / ajouter un événement (15/12/2026)
+
+const EV_TYPE_LABEL = { goal: 'But', penaltyCorner: 'PC', stroke: 'Stroke', cardGreen: 'Vert', cardYellow: 'Jaune', cardRed: 'Rouge' };
+
+function evEditBody(m) {
+  const s = ui.sheet;
+  const e = s.eventId ? m.events.find((x) => x.id === s.eventId) : null;
+  const isNew = !e;
+  const voided = e && !M.isValidEvent(e);
+  const team = s.team === 'A' ? m.teamA : m.teamB;
+  const color = Colors.teamColor(m, s.team);
+  const title = isNew ? 'Ajouter' : `${EV_TYPE_LABEL[e.type]} · ${M.eventTimeLabel(m, e)}`;
+  const top = `
+    <div class="topbar">
+      <div class="side"><button class="linkbtn" data-action="ev-close">Fermer</button></div>
+      <h1>${esc(title)}</h1>
+      <div class="side right"></div>
+    </div>`;
+
+  if (voided) {
+    const who = M.playerNumberLabel(m, e.teamId, e.playerId);
+    return `${top}
+      <div class="ev-void">
+        <b>${esc(M.eventTitle(e))} annulé</b>
+        <span>${esc(Colors.clubOf(team.name) || team.name)}${who ? ' ' + esc(who) : ''} · ${esc(M.eventTimeLabel(m, e))}</span>
+      </div>
+      <button class="btn primary block" data-action="ev-restore">Rétablir</button>
+      ${evHistoryHtml(m, e)}`;
+  }
+
+  const types = M.EDITABLE_TYPES.map((t) => {
+    const chip = EV_COLORS[t] ? `<span class="tl-card" style="background:${EV_COLORS[t]}"></span>` : '';
+    return `<button class="${s.type === t ? 'on' : ''}" data-action="ev-type" data-v="${t}">${chip}${EV_TYPE_LABEL[t]}</button>`;
+  }).join('');
+  const players = [...team.players].sort((a, b) => a.number - b.number).map((p) =>
+    `<button class="${s.playerId === p.id ? 'on' : ''}" data-action="ev-player" data-id="${esc(p.id)}"><span class="num">${p.number}</span>${p.name ? `<small>${esc(p.name)}</small>` : ''}</button>`).join('');
+  const noPlayer = s.type === 'goal' ? 'Buteur inconnu' : 'Sans joueur';
+  const fmt = M.formatOf(m);
+  let dur = '';
+  if (s.type === 'cardYellow') {
+    dur = `<div class="panel stepper">
+      <span class="val">Durée du jaune : <b class="num">${M.formatMMSS(s.duration)}</b></span>
+      <span class="ctrl"><button data-action="ev-dur" data-d="-30" aria-label="Moins 30 secondes">−</button><button data-action="ev-dur" data-d="30" aria-label="Plus 30 secondes">+</button></span>
+    </div>`;
+  } else if (s.type === 'cardGreen') {
+    dur = `<div class="hint">Durée du vert : ${M.formatMMSS(fmt.green)} (fixée par le format du match)</div>`;
+  }
+  const maxP = Math.min(m.clockPeriodIndex, M.totalPeriods(m) - 1);
+  const live = e && M.CARD_TYPES.includes(e.type) && M.activeSuspensions(m).some((x) => x.eventId === e.id || x.id === e.id);
+  const verb = { goal: 'le but', penaltyCorner: 'le PC', stroke: 'le stroke', cardGreen: 'le carton', cardYellow: 'le carton', cardRed: 'le carton' }[s.type];
+  return `${top}
+    <div class="ev-form">
+      <div class="ev-l">Quoi</div>
+      <div class="ev-types">${types}</div>
+      ${dur}
+      <div class="ev-l">Équipe</div>
+      <div class="seg">
+        <button class="${s.team === 'A' ? 'on' : ''}" data-action="ev-team" data-team="A">${esc(m.teamA.name)}</button>
+        <button class="${s.team === 'B' ? 'on' : ''}" data-action="ev-team" data-team="B">${esc(m.teamB.name)}</button>
+      </div>
+      <div class="ev-l">${s.type === 'goal' ? 'Buteur' : 'Joueur'}${s.type === 'penaltyCorner' ? ' (facultatif)' : ''}</div>
+      <div class="ev-players" style="--team:${color}">${players}<button class="wide ${s.playerId ? '' : 'on'}" data-action="ev-player" data-id="">${noPlayer}</button></div>
+      <div class="ev-l">Moment</div>
+      <div class="ev-moment">
+        <div class="ev-box">
+          <button data-action="ev-period" data-d="-1" aria-label="Période précédente" ${s.period <= 0 ? 'disabled' : ''}>‹</button>
+          <b class="num">${esc(M.periodLabelFromIndex(m, s.period))}</b>
+          <button data-action="ev-period" data-d="1" aria-label="Période suivante" ${s.period >= maxP ? 'disabled' : ''}>›</button>
+        </div>
+        <div class="ev-box grow">
+          <button class="ev-step" data-step="-1" aria-label="Moins une seconde">−</button>
+          <input id="ev-time" class="num" inputmode="numeric" value="${M.formatMMSS(s.sec)}" aria-label="Temps écoulé dans la période">
+          <button class="ev-step" data-step="1" aria-label="Plus une seconde">+</button>
+        </div>
+      </div>
+      <div class="hint" id="ev-time-hint">${evTimeHint(m)}</div>
+      ${live ? '<div class="ev-warn">Carton en cours : le temps restant change aussi chez les parents et sur le tableau.</div>' : ''}
+    </div>
+    <button class="btn primary block" data-action="ev-save">${isNew ? `Ajouter ${verb}` : 'Enregistrer'}</button>
+    ${isNew ? '' : `<button class="btn block ev-cancel" data-action="ev-void">Annuler ${verb}</button>`}
+    ${evHistoryHtml(m, e)}`;
+}
+
+function evSnapText(m, x) {
+  const team = x.teamId === m.teamB.id ? m.teamB : m.teamA;
+  const who = M.playerNumberLabel(m, x.teamId, x.playerId);
+  const dur = x.type === 'cardYellow' && x.durationSeconds ? ' ' + M.minutesLabel(x.durationSeconds) : '';
+  return `${EV_TYPE_LABEL[x.type] || x.type}${dur} ${Colors.clubOf(team.name) || team.name}${who ? ' ' + who : ''} · ${M.periodLabelFromIndex(m, x.periodIndex)} ${M.formatMMSS(x.secondsIntoPeriod)}`;
+}
+
+/// Historique des corrections, le plus récent en haut.
+function evHistoryHtml(m, e) {
+  const h = (e?.history || []).slice().reverse();
+  if (!h.length) return '';
+  const hour = (t) => new Date(t).toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' });
+  const line = (x) => {
+    if (x.action === 'added') return 'Ajouté après coup';
+    if (x.action === 'voided') return 'Annulé';
+    if (x.action === 'restored') return 'Rétabli';
+    return `Corrigé · avant : ${esc(evSnapText(m, x.from))}`;
+  };
+  return `<div class="ev-hist"><div class="ev-l">Corrections</div>${h.map((x) => `<div><span class="num">${hour(x.at)}</span>${line(x)}</div>`).join('')}</div>`;
+}
+
+/// « Temps écoulé · chrono : 03:04 restant » (le chrono de l'arbitre est souvent en décompte).
+function evTimeHint(m) {
+  const s = ui.sheet;
+  const left = M.periodDuration(m) - s.sec;
+  return `Temps écoulé dans la période${prefs.countdown ? ` · chrono : ${M.formatMMSS(left)} restant` : ''}`;
+}
+
+/// « 756 », « 7:56 », « 07.56 » -> 476 secondes
+function parseMMSS(txt) {
+  const t = String(txt).trim();
+  let mm, ss;
+  const parts = t.split(/[^0-9]+/).filter(Boolean);
+  if (parts.length >= 2) { mm = +parts[0]; ss = +parts[1]; }
+  else if (parts.length === 1) {
+    const d = parts[0];
+    if (d.length <= 2) { mm = 0; ss = +d; } else { mm = +d.slice(0, -2); ss = +d.slice(-2); }
+  } else return null;
+  if (ss > 59) return null;
+  return mm * 60 + ss;
+}
+
+function evClampSec(m) {
+  const s = ui.sheet;
+  s.sec = Math.max(0, Math.min(s.sec, M.maxSecondsFor(m, s.period)));
+}
+
+function evRefreshTime(m) {
+  const inp = document.getElementById('ev-time');
+  if (inp && document.activeElement !== inp) inp.value = M.formatMMSS(ui.sheet.sec);
+  const h = document.getElementById('ev-time-hint');
+  if (h) h.textContent = evTimeHint(m);
 }
 
 function cardChips(c) {
@@ -1252,6 +1396,10 @@ function renderSheet() {
       body = timelineSheetBody(m);
       break;
     }
+
+    case 'evedit':
+      body = evEditBody(m);
+      break;
 
     case 'report':
       body = reportSheetBody(m);
@@ -1641,6 +1789,7 @@ const actions = {
   'undo-confirm': () => {
     const m = currentMatch();
     const e = M.undoLastEvent(m);
+    if (e) M.logEventChange(e, 'voided');
     commit(m);
     ui.sheet = null;
     renderSheet();
@@ -1651,6 +1800,104 @@ const actions = {
   // Timeline / rapport
   'timeline': () => { ui.timelineAll = false; ui.sheet = { kind: 'timeline' }; renderSheet(); },
   'timeline-all': () => { ui.timelineAll = !ui.timelineAll; renderSheet(); },
+
+  // Corriger / ajouter depuis la timeline (15/12/2026)
+  'ev-open': (d) => {
+    const m = currentMatch();
+    const e = m?.events.find((x) => x.id === d.id);
+    if (!e) return;
+    ui.sheet = {
+      kind: 'evedit', eventId: e.id, type: e.type,
+      team: e.teamId === m.teamB.id ? 'B' : 'A', playerId: e.playerId || null,
+      period: e.periodIndex, sec: e.secondsIntoPeriod,
+      duration: e.type === 'cardYellow' ? M.cardDuration(m, e) : m.yellowDefaultSeconds,
+    };
+    renderSheet();
+  },
+  'ev-add': () => {
+    const m = currentMatch();
+    if (!m) return;
+    const period = Math.min(m.clockPeriodIndex, M.totalPeriods(m) - 1);
+    ui.sheet = { kind: 'evedit', eventId: null, type: 'goal', team: 'A', playerId: null, period, sec: M.displayedSeconds(m), duration: m.yellowDefaultSeconds };
+    renderSheet();
+  },
+  'ev-close': () => { ui.sheet = { kind: 'timeline' }; renderSheet(); },
+  'ev-type': (d) => { ui.sheet.type = d.v; renderSheet(); },
+  'ev-team': (d) => {
+    if (ui.sheet.team !== d.team) { ui.sheet.team = d.team; ui.sheet.playerId = null; }
+    renderSheet();
+  },
+  'ev-player': (d) => { ui.sheet.playerId = d.id || null; renderSheet(); },
+  'ev-dur': (d) => { ui.sheet.duration = Math.min(900, Math.max(60, ui.sheet.duration + Number(d.d))); renderSheet(); },
+  'ev-period': (d) => {
+    const m = currentMatch();
+    const maxP = Math.min(m.clockPeriodIndex, M.totalPeriods(m) - 1);
+    ui.sheet.period = Math.max(0, Math.min(maxP, ui.sheet.period + Number(d.d)));
+    evClampSec(m);
+    renderSheet();
+  },
+  'ev-save': () => {
+    const m = currentMatch();
+    const sh = ui.sheet;
+    if (!m || sh?.kind !== 'evedit') return;
+    const inp = document.getElementById('ev-time');
+    if (inp) {
+      const v = parseMMSS(inp.value);
+      if (v == null) { toast('Temps invalide : écris par exemple 7:56'); return; }
+      sh.sec = v;
+    }
+    const max = M.maxSecondsFor(m, sh.period);
+    if (sh.sec > max) { toast(`Au plus ${M.formatMMSS(max)} dans cette période`); sh.sec = max; renderSheet(); return; }
+    const team = sh.team === 'A' ? m.teamA : m.teamB;
+    let e = sh.eventId ? m.events.find((x) => x.id === sh.eventId) : null;
+    const isNew = !e;
+    if (isNew) {
+      e = M.makeEvent(m, sh.type, { teamId: team.id });
+      m.events.push(e);
+    }
+    const before = M.eventSnapshot(e);
+    e.type = sh.type;
+    e.teamId = team.id;
+    e.playerId = sh.playerId && team.players.some((p) => p.id === sh.playerId) ? sh.playerId : null;
+    e.durationSeconds = sh.type === 'cardYellow' ? sh.duration : null;
+    M.setEventMoment(e, m, sh.period, sh.sec);
+    if (isNew) M.logEventChange(e, 'added');
+    else if (!M.sameSnapshot(before, M.eventSnapshot(e))) M.logEventChange(e, 'edited', before);
+    else { ui.sheet = { kind: 'timeline' }; renderSheet(); return; } // rien n'a changé
+    commit(m);
+    ui.flashId = e.id;
+    setTimeout(() => { if (ui.flashId === e.id) { ui.flashId = null; if (ui.sheet?.kind === 'timeline') renderSheet(); } }, 2500);
+    toast(isNew ? `Ajouté : ${EV_TYPE_LABEL[e.type]} · ${M.eventTimeLabel(m, e)}` : 'Corrigé');
+    ui.sheet = { kind: 'timeline' };
+    renderSheet();
+    tick();
+  },
+  'ev-void': () => {
+    const m = currentMatch();
+    const e = m?.events.find((x) => x.id === ui.sheet?.eventId);
+    if (!e) return;
+    e.voidedByEventId = M.uuid();
+    M.logEventChange(e, 'voided');
+    commit(m);
+    toast(`Annulé : ${M.eventTitle(e)}`);
+    ui.sheet = { kind: 'timeline' };
+    renderSheet();
+    tick();
+  },
+  'ev-restore': () => {
+    const m = currentMatch();
+    const e = m?.events.find((x) => x.id === ui.sheet?.eventId);
+    if (!e) return;
+    e.voidedByEventId = null;
+    M.logEventChange(e, 'restored');
+    commit(m);
+    ui.flashId = e.id;
+    setTimeout(() => { if (ui.flashId === e.id) { ui.flashId = null; if (ui.sheet?.kind === 'timeline') renderSheet(); } }, 2500);
+    toast(`Rétabli : ${M.eventTitle(e)}`);
+    ui.sheet = { kind: 'timeline' };
+    renderSheet();
+    tick();
+  },
   'report': () => {
     ui.sheet = { kind: 'report' };
     renderSheet();
@@ -1768,6 +2015,39 @@ const actions = {
 
   'close-sheet': () => { ui.sheet = null; renderSheet(); },
 };
+
+// Correction d'un événement : − / + d'une seconde, appui long pour aller vite (sans redessiner la feuille)
+let evStepTimer = null;
+function evStep(dir) {
+  const m = currentMatch();
+  if (!m || ui.sheet?.kind !== 'evedit') return;
+  const inp = document.getElementById('ev-time');
+  if (inp && document.activeElement === inp) { const v = parseMMSS(inp.value); if (v != null) ui.sheet.sec = v; inp.blur(); }
+  ui.sheet.sec += dir;
+  evClampSec(m);
+  evRefreshTime(m);
+}
+function evStepStop() { clearTimeout(evStepTimer); clearInterval(evStepTimer); evStepTimer = null; }
+document.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('.ev-step');
+  if (!b) return;
+  e.preventDefault();
+  const dir = Number(b.dataset.step);
+  evStep(dir);
+  evStepStop();
+  evStepTimer = setTimeout(() => { evStepTimer = setInterval(() => evStep(dir * 5), 120); }, 450);
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => document.addEventListener(t, evStepStop));
+document.addEventListener('change', (e) => {
+  if (e.target.id !== 'ev-time') return;
+  const m = currentMatch();
+  const v = parseMMSS(e.target.value);
+  if (v == null || !m) { toast('Temps invalide : écris par exemple 7:56'); e.target.value = M.formatMMSS(ui.sheet.sec); return; }
+  ui.sheet.sec = v;
+  evClampSec(m);
+  evRefreshTime(m);
+  e.target.value = M.formatMMSS(ui.sheet.sec);
+});
 
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-action]');

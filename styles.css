@@ -586,3 +586,43 @@ a.toggle-row { color: inherit; text-decoration: none; }
 .foot a, .sv-info a { color: inherit; text-decoration: underline; }
 a.btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }
 .panel .hint a { color: var(--green-dark); }
+
+/* Timeline : corriger et ajouter un événement (15/12/2026) */
+.tv { position: relative; }
+.tv.tap { cursor: pointer; padding-right: 22px; }
+.tv.tap:active { background: var(--bg); }
+.tl-chev { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: #B3B9B7; font-size: 18px; }
+.tv.flash { animation: tlflash 2.5s ease-out; }
+@keyframes tlflash { 0%, 40% { background: #E3F4E8; } 100% { background: transparent; } }
+.tl-add { display: block; width: calc(100% - 20px); margin: 10px; height: 44px; border: 1.5px dashed var(--green); border-radius: 12px; background: transparent; color: var(--green); font-size: 15px; font-weight: 700; }
+.tl-hint { text-align: center; font-size: 13px; color: var(--text-3); padding: 8px; }
+.ev-form { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.ev-l { font-size: 12px; font-weight: 700; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.4px; margin-top: 6px; }
+.ev-types { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.ev-types button { height: 42px; border: 1.5px solid var(--border); border-radius: 10px; background: #fff; font-size: 15px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--text); }
+.ev-types button.on { background: var(--green); border-color: var(--green); color: #fff; }
+.ev-players { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.ev-players button { min-height: 46px; border: 1.5px solid var(--border); border-radius: 10px; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2px; color: var(--text); }
+.ev-players button .num { font-family: 'Oswald', 'Arial Narrow', sans-serif; font-size: 18px; font-weight: 700; line-height: 1.1; }
+.ev-players button small { font-size: 10px; color: var(--text-3); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev-players button.on { background: var(--team); border-color: var(--team); color: #fff; }
+.ev-players button.on small { color: rgba(255, 255, 255, 0.85); }
+.ev-players button.wide { grid-column: span 5; font-size: 14px; font-weight: 600; min-height: 40px; }
+.ev-moment { display: flex; gap: 8px; }
+.ev-box { display: flex; align-items: center; justify-content: space-between; border: 1.5px solid var(--border); border-radius: 12px; background: #fff; padding: 2px; }
+.ev-box.grow { flex: 1; }
+.ev-box button { width: 44px; height: 44px; border: 0; background: transparent; color: var(--green); font-size: 24px; font-weight: 700; touch-action: none; }
+.ev-box button:disabled { color: #C9D2CE; }
+.ev-box b { font-family: 'Oswald', 'Arial Narrow', sans-serif; font-size: 20px; min-width: 34px; text-align: center; }
+.ev-box input { flex: 1; min-width: 0; width: 80px; border: 0; background: transparent; text-align: center; font-family: 'Oswald', 'Arial Narrow', sans-serif; font-size: 24px; font-weight: 600; color: var(--text); }
+.ev-warn { background: #FFF5E6; color: #7A4A05; border-radius: 10px; padding: 8px 10px; font-size: 13px; }
+.ev-cancel { margin-top: 8px; border: 1.5px solid #C8382B !important; color: #C8382B !important; background: #fff !important; }
+.ev-void { text-align: center; padding: 16px 8px 18px; display: flex; flex-direction: column; gap: 4px; }
+.ev-void b { font-size: 17px; }
+.ev-void span { color: var(--text-3); font-size: 14px; }
+
+/* Historique des corrections (15/12/2026) */
+.tv .t .tl-mk { display: block; font-family: -apple-system, system-ui, sans-serif; font-size: 10px; font-weight: 700; color: #1F5F8F; line-height: 1.1; }
+.ev-hist { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 6px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--text-2); }
+.ev-hist > div:not(.ev-l) { display: flex; gap: 8px; }
+.ev-hist .num { font-family: 'Oswald', 'Arial Narrow', sans-serif; color: var(--text-3); flex: none; }

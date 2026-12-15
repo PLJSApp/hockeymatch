@@ -4,7 +4,7 @@
 // Les fichiers sont toujours relus sur le serveur (pas de copie périmée du navigateur).
 // Pense à changer CACHE à chaque mise en ligne d'une nouvelle version.
 
-const CACHE = 'hmm-v20';
+const CACHE = 'hmm-v21';
 const ASSETS = [
   './',
   './index.html',
