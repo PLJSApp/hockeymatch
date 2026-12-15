@@ -14,6 +14,15 @@ const toastEl = document.getElementById('toast');
 
 let matches = M.loadMatches();
 
+// Matchs de plus de 12 mois : effacés de ce téléphone au démarrage (en ligne, la tâche de nuit Supabase s'en charge)
+{
+  const kept = matches.filter((m) => !M.isExpired(m));
+  if (kept.length !== matches.length) {
+    matches = kept;
+    M.saveMatches(matches);
+  }
+}
+
 // Réglages de l'appli (sur cet appareil)
 const PREFS_KEY = 'hmm.prefs.v1';
 const prefs = (() => {
@@ -348,7 +357,7 @@ function gridHint(key) {
     ? `<span class="roster-note">Composition reprise du match du ${esc(d.rosterFrom[key].split('-').reverse().join('/'))}. <button class="linkbtn" style="min-height:0;padding:0;font-size:12px" data-action="roster-reset" data-team="${key}">Repartir des numéros 1 à ${max}</button></span><br>`
     : '';
   return from + (namesMode(key)
-    ? `<b id="count-${key}">${n}</b>/${maxP()} joueurs · touche un numéro pour lui donner un nom et un rôle (GK, capitaine)`
+    ? `<b id="count-${key}">${n}</b>/${maxP()} joueurs · touche un numéro pour lui donner un nom et un rôle (GK, capitaine). Les noms restent sur ce téléphone.`
     : `<b id="count-${key}">${n}</b>/${maxP()} joueurs · touche un numéro pour l'ajouter ou le retirer`);
 }
 
@@ -613,7 +622,17 @@ function accountView() {
         <span class="switch ${prefs.countdown ? 'on' : ''}"></span>
       </button>
     </div>
-    <div class="hint" style="padding:0 4px">Les parents voient le chrono de la même façon que toi. Les temps de la timeline et du rapport restent en temps écoulé.</div>`;
+    <div class="hint" style="padding:0 4px">Les parents voient le chrono de la même façon que toi. Les temps de la timeline et du rapport restent en temps écoulé.</div>
+    <div class="section-title">Confidentialité</div>
+    <div class="panel" style="padding:0;gap:0">
+      <a class="toggle-row" href="confidentialite.html" target="_blank" rel="noopener">
+        <span>Tes données et celles des joueurs<small class="hint" style="display:block;font-weight:500">Ce qui est enregistré, où, et combien de temps</small></span>
+        <span class="chev" aria-hidden="true">›</span>
+      </a>
+    </div>
+    <div class="hint" style="padding:0 4px">Les noms des joueurs restent sur ce téléphone. Les matchs sont effacés 12 mois après leur date.</div>
+    ${s.available && s.user ? `
+    <button class="btn danger block" data-action="ask-delete-account">Supprimer mon compte</button>` : ''}`;
 }
 
 async function accountSubmit(mode) {
@@ -1073,6 +1092,15 @@ function renderSheet() {
   let body = '';
 
   switch (s.kind) {
+    case 'confirm-account':
+      body = `
+        <h2 style="padding-top:12px">Supprimer ton compte ?</h2>
+        <div class="hint" style="font-size:15px;line-height:1.4">Ton compte et tous tes matchs en ligne seront effacés définitivement, avec les liens de partage envoyés aux parents.<br><br>Les matchs de ce téléphone restent sur ce téléphone.</div>
+        <span class="hint" id="del-acc-msg" style="color:var(--red-text)"></span>
+        <button class="btn danger block" style="height:48px" data-action="confirm-delete-account">Supprimer mon compte</button>
+        <button class="btn block" data-action="close-sheet">Annuler</button>`;
+      break;
+
     case 'confirm':
       body = `
         <h2 style="padding-top:12px">${esc(s.title)}</h2>
@@ -1089,7 +1117,7 @@ function renderSheet() {
           <div class="side right"><button class="linkbtn bold" data-action="player-save">OK</button></div>
         </div>
         <div class="panel">
-          <label class="hint" for="player-name">Nom du joueur (optionnel, jamais visible par les parents)</label>
+          <label class="hint" for="player-name">Nom du joueur (optionnel). Il reste sur ce téléphone : jamais envoyé en ligne ni montré aux parents.</label>
           <input class="input" id="player-name" value="${esc(s.name)}" placeholder="Laisser vide pour « #${s.number} »" autocomplete="off">
           <div class="hint">Rôle</div>
           <div class="seg" role="group" aria-label="Rôle">
@@ -1271,6 +1299,23 @@ const actions = {
   'ask-delete': (d) => {
     ui.sheet = { kind: 'confirm', title: 'Supprimer ce match ?', confirmLabel: 'Supprimer', action: 'confirm-delete', id: d.id };
     renderSheet();
+  },
+  'ask-delete-account': () => {
+    ui.sheet = { kind: 'confirm-account' };
+    renderSheet();
+  },
+  'confirm-delete-account': async () => {
+    const msg = document.getElementById('del-acc-msg');
+    if (msg) msg.textContent = 'Suppression…';
+    try {
+      await Sync.deleteAccount();
+      ui.sheet = null;
+      renderSheet();
+      render();
+      toast('Compte supprimé');
+    } catch (err) {
+      if (msg) msg.textContent = err.message;
+    }
   },
   'confirm-delete': (d) => {
     matches = matches.filter((m) => m.id !== d.id);

@@ -25,6 +25,8 @@ Version web (PWA) de HockeyMatchManager.
 | `suivi.html`, `suivi.js` | Page de suivi pour les parents (numéros uniquement) |
 | `vendor/` | Bibliothèques Supabase et QR code (copiées pour marcher hors ligne) |
 | `supabase/schema.sql` | Tables et règles de sécurité, à exécuter une fois dans Supabase |
+| `supabase/confidentialite-2026-12-14.sql` | Suppression du compte, effacement automatique (tâche de nuit), nettoyage des noms déjà en ligne |
+| `confidentialite.html` | Page « vos données », liée depuis l'écran Compte et la page parents |
 
 ## Tester sur ton Mac
 
@@ -60,3 +62,11 @@ Puis ouvre http://localhost:8000 dans Safari.
 Elle tourne sur GitHub (fichier `.github/workflows/club-colors.yml` du dépôt, créé à la main le 10/12/2026) et met à jour
 `data/club-colors.json` et `data/logos/` chaque lundi (ligne `git add data/club-colors.json data/logos` dans le fichier de la tâche). Pour la relancer à la main : onglet Actions, « Couleurs des clubs », Run workflow.
 Le fichier de la tâche n'est pas dans ce dossier iCloud (macOS cache les dossiers qui commencent par un point) : la version de référence est celle de GitHub.
+
+## Confidentialité (version du 15/12/2026, cache hmm-v16)
+
+- Les noms des joueurs restent sur le téléphone : la copie en ligne n'a que les numéros, gardien et capitaine (`withoutNames` / `restoreNames` dans model.js).
+- Les matchs de plus de 12 mois sont effacés du téléphone à l'ouverture et ne sont plus envoyés ni récupérés (`isExpired`). En ligne, la tâche de nuit `hmm-nettoyage` (pg_cron, 3 h UTC) efface les matchs de plus de 12 mois, les lignes « match supprimé » de plus de 90 jours et les partages expirés depuis plus de 7 jours.
+- Arrêter un partage vide la copie des parents tout de suite.
+- Bouton « Supprimer mon compte » dans l'écran Compte (fonction Supabase `delete_my_account`).
+- Projet Supabase : région eu-central-1 (Francfort). Contact : hockeymatchapp@icloud.com.

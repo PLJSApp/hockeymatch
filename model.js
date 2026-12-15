@@ -77,6 +77,47 @@ export function saveMatches(list) {
   }
 }
 
+// MARK: - Confidentialité : noms et durée de conservation (14/12/2026)
+
+/// Les matchs sont effacés 12 mois après leur date (en ligne par la tâche de nuit Supabase,
+/// sur le téléphone au démarrage de l'appli). Même règle des deux côtés.
+export const RETENTION_DAYS = 365;
+
+/// Date du match (calendrier hockey.be), sinon date de création.
+export function matchDay(m) {
+  const d = m?.info?.date;
+  if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) {
+    const [y, mo, da] = d.split('-').map(Number);
+    return new Date(y, mo - 1, da);
+  }
+  return new Date(m?.createdAt || Date.now());
+}
+
+export function isExpired(m, now = Date.now()) {
+  const limit = new Date(now);
+  limit.setHours(0, 0, 0, 0);
+  limit.setDate(limit.getDate() - RETENTION_DAYS);
+  return matchDay(m) < limit;
+}
+
+/// Copie du match envoyée en ligne : sans les noms des joueurs (numéros et rôles gardés).
+export function withoutNames(m) {
+  const strip = (team) => (team ? { ...team, players: (team.players || []).map((p) => ({ ...p, name: '' })) } : team);
+  return { ...m, teamA: strip(m.teamA), teamB: strip(m.teamB) };
+}
+
+/// Match reçu du serveur (sans noms) : on remet les noms connus sur ce téléphone, joueur par joueur.
+export function restoreNames(remote, local) {
+  if (!local) return remote;
+  const known = new Map();
+  for (const team of [local.teamA, local.teamB]) {
+    for (const p of team?.players || []) if (p.name) known.set(p.id, p.name);
+  }
+  if (!known.size) return remote;
+  const fill = (team) => (team ? { ...team, players: (team.players || []).map((p) => (!p.name && known.has(p.id) ? { ...p, name: known.get(p.id) } : p)) } : team);
+  return { ...remote, teamA: fill(remote.teamA), teamB: fill(remote.teamB) };
+}
+
 // MARK: - Création
 
 export function defaultSelections(count = 16) {

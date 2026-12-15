@@ -116,6 +116,22 @@ export async function signUp(email, password) {
   return !data.session;
 }
 
+/// Supprime le compte et tout ce qu'il contient en ligne (matchs et partages, effacés en cascade).
+/// Les matchs de ce téléphone restent sur ce téléphone.
+export async function deleteAccount() {
+  if (!sb || !state.user) throw new Error('Pas connecté');
+  if (!navigator.onLine) throw new Error('Pas de connexion internet.');
+  closeLive();
+  const { error } = await sb.rpc('delete_my_account');
+  if (error) throw new Error(frenchError(error));
+  dirty.clear();
+  deleted.clear();
+  saveIds();
+  try { await sb.auth.signOut({ scope: 'local' }); } catch { /* compte déjà effacé */ }
+  state.user = null;
+  emit();
+}
+
 export async function signOut() {
   if (!sb) return;
   closeLive();
@@ -157,11 +173,13 @@ export async function push() {
   try {
     const matches = hooks.getMatches();
     const ids = [...dirty];
-    const toSend = ids.map((id) => matches.find((m) => m.id === id)).filter(Boolean);
+    // Un match de plus de 12 mois n'est plus envoyé (il est effacé en ligne par la tâche de nuit)
+    const toSend = ids.map((id) => matches.find((m) => m.id === id)).filter((m) => m && !M.isExpired(m));
     const sentVersion = new Map(toSend.map((m) => [m.id, m.updatedAt || 0]));
 
     if (toSend.length) {
-      const rows = toSend.map((m) => ({ id: m.id, data: m, deleted: false, updated_at: new Date().toISOString() }));
+      // Les noms des joueurs restent sur le téléphone : la copie en ligne n'a que les numéros et les rôles
+      const rows = toSend.map((m) => ({ id: m.id, data: M.withoutNames(m), deleted: false, updated_at: new Date().toISOString() }));
       const { error } = await sb.from('matches').upsert(rows);
       if (error) throw error;
     }
@@ -175,14 +193,14 @@ export async function push() {
       const rows = delIds.map((id) => ({ id, data: {}, deleted: true, updated_at: new Date().toISOString() }));
       const { error } = await sb.from('matches').upsert(rows);
       if (error) throw error;
-      const { error: e2 } = await sb.from('shares').update({ enabled: false }).in('match_id', delIds);
+      const { error: e2 } = await sb.from('shares').update({ enabled: false, snapshot: null }).in('match_id', delIds);
       if (e2) throw e2;
     }
 
     // On ne retire que ce qui a été envoyé (une modification arrivée pendant l'envoi reste en file)
     ids.forEach((id) => {
       const m = hooks.getMatches().find((x) => x.id === id);
-      if (!m || (m.updatedAt || 0) === sentVersion.get(id)) dirty.delete(id);
+      if (!m || M.isExpired(m) || (m.updatedAt || 0) === sentVersion.get(id)) dirty.delete(id);
     });
     delIds.forEach((id) => deleted.delete(id));
     saveIds();
@@ -199,7 +217,10 @@ export async function push() {
 }
 
 async function pushShare(m) {
-  const snapshot = M.publicSnapshot(m, { pcEnd: hooks.getPcEnd(m.id), countdown: hooks.getCountdown() });
+  // Partage arrêté : la copie pour les parents est vidée tout de suite (le lien n'affiche plus rien)
+  const snapshot = m.share.enabled
+    ? M.publicSnapshot(m, { pcEnd: hooks.getPcEnd(m.id), countdown: hooks.getCountdown() })
+    : null;
   const { error } = await sb.from('shares').upsert({
     token: m.share.token,
     match_id: m.id,
@@ -229,15 +250,16 @@ export async function pull() {
       if (i >= 0 && !dirty.has(row.id)) { list.splice(i, 1); changed = true; }
       continue;
     }
+    if (M.isExpired(row.data)) continue; // plus de 12 mois : pas récupéré
     if (i < 0) { list.push(row.data); changed = true; }
     else if (!dirty.has(row.id) && (row.data.updatedAt || 0) > (list[i].updatedAt || 0)) {
-      list[i] = row.data;
+      list[i] = M.restoreNames(row.data, list[i]); // la version en ligne n'a pas les noms
       changed = true;
     }
   }
 
-  // Matchs créés sur ce téléphone et jamais envoyés
-  for (const m of list) if (!remoteIds.has(m.id)) dirty.add(m.id);
+  // Matchs créés sur ce téléphone et jamais envoyés (sauf ceux de plus de 12 mois)
+  for (const m of list) if (!remoteIds.has(m.id) && !M.isExpired(m)) dirty.add(m.id);
   saveIds();
 
   if (changed) {

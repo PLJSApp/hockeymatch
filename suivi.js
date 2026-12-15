@@ -214,8 +214,9 @@ function render() {
           ${m.info?.venue ? `<div><span class="hint">Lieu</span><b>${esc(m.info.venue)}</b></div>` : ''}
           <div><span class="hint">Format</span><b>${esc((M.formatOf(m).indoor ? 'Indoor ' : 'Outdoor ') + M.formatOf(m).label)}</b></div>
           <div><span class="hint">Direct</span><b>${ui.connected ? 'Mise à jour en temps réel' : 'Reconnexion…'}</b></div>
+          <div><span class="hint">Confidentialité</span><b>Joueurs par numéro uniquement · <a href="confidentialite.html" target="_blank" rel="noopener">en savoir plus</a></b></div>
         </div>
-        <div class="foot">${esc(foot)}${foot ? '<br>' : ''}${ui.connected ? 'Mise à jour en temps réel' : 'Reconnexion…'} · lecture seule</div>
+        <div class="foot">${esc(foot)}${foot ? '<br>' : ''}${ui.connected ? 'Mise à jour en temps réel' : 'Reconnexion…'} · lecture seule<br><a href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a> · joueurs affichés par leur numéro uniquement</div>
       </aside>
     </div>
   `;
