@@ -593,6 +593,7 @@ function accountView() {
         ${s.lastError ? `<span class="hint" style="color:var(--red-text)">${esc(s.lastError)}</span>` : ''}
       </div>
       <button class="btn primary block" data-action="sync-now">Synchroniser maintenant</button>
+      <button class="btn block" data-action="ask-password">Changer mon mot de passe</button>
       <button class="btn block" data-action="logout">Se déconnecter</button>
       <div class="hint" style="padding:0 4px">Tes matchs sont sauvegardés en ligne et retrouvés sur un autre téléphone en te connectant avec le même compte.</div>`;
   } else {
@@ -600,14 +601,14 @@ function accountView() {
       <div class="panel">
         <label class="hint" for="acc-email">E-mail</label>
         <input class="input" id="acc-email" type="email" autocomplete="username" inputmode="email" autocapitalize="off" value="${esc(ui.accEmail || '')}">
-        <label class="hint" for="acc-pass">Mot de passe (6 caractères minimum)</label>
+        <label class="hint" for="acc-pass">Mot de passe</label>
         <input class="input" id="acc-pass" type="password" autocomplete="current-password">
         <span class="hint" id="acc-msg" style="color:var(--red-text)"></span>
       </div>
       <button class="btn primary block" data-action="login">Se connecter</button>
       <div class="panel">
         <b>Pas encore de compte ?</b>
-        <span class="hint">Remplis ton e-mail et un mot de passe ci-dessus, ajoute le code du club, puis crée ton compte.</span>
+        <span class="hint">Remplis ton e-mail et un mot de passe de 8 caractères minimum ci-dessus, ajoute le code du club, puis crée ton compte.</span>
         <label class="hint" for="acc-code">Code du club</label>
         <input class="input" id="acc-code" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(ui.accCode || '')}">
         <button class="btn outline block" data-action="signup">Créer un compte</button>
@@ -649,8 +650,13 @@ async function accountSubmit(mode) {
   const msg = document.getElementById('acc-msg');
   ui.accEmail = email;
   ui.accCode = code;
-  if (!email.includes('@') || pass.length < 6) {
-    msg.textContent = 'Indique un e-mail valide et un mot de passe de 6 caractères minimum.';
+  // 8 caractères minimum pour un nouveau compte ; les comptes créés avant (6 caractères) se connectent toujours
+  if (!email.includes('@') || !pass) {
+    msg.textContent = 'Indique ton e-mail et ton mot de passe.';
+    return;
+  }
+  if (mode === 'up' && pass.length < 8) {
+    msg.textContent = 'Pour un nouveau compte, le mot de passe doit contenir au moins 8 caractères.';
     return;
   }
   if (mode === 'up' && !code) {
@@ -1105,6 +1111,20 @@ function renderSheet() {
   let body = '';
 
   switch (s.kind) {
+    case 'password':
+      body = `
+        <h2 style="padding-top:12px">Nouveau mot de passe</h2>
+        <div class="panel">
+          <label class="hint" for="pw-1">Nouveau mot de passe (8 caractères minimum)</label>
+          <input class="input" id="pw-1" type="password" autocomplete="new-password">
+          <label class="hint" for="pw-2">Le même, une deuxième fois</label>
+          <input class="input" id="pw-2" type="password" autocomplete="new-password">
+          <span class="hint" id="pw-msg" style="color:var(--red-text)"></span>
+        </div>
+        <button class="btn primary block" style="height:48px" data-action="save-password">Enregistrer</button>
+        <button class="btn block" data-action="close-sheet">Annuler</button>`;
+      break;
+
     case 'confirm-account':
       body = `
         <h2 style="padding-top:12px">Supprimer ton compte ?</h2>
@@ -1312,6 +1332,27 @@ const actions = {
   'ask-delete': (d) => {
     ui.sheet = { kind: 'confirm', title: 'Supprimer ce match ?', confirmLabel: 'Supprimer', action: 'confirm-delete', id: d.id };
     renderSheet();
+  },
+  'ask-password': () => {
+    ui.sheet = { kind: 'password' };
+    renderSheet();
+    setTimeout(() => document.getElementById('pw-1')?.focus(), 50);
+  },
+  'save-password': async () => {
+    const p1 = document.getElementById('pw-1')?.value || '';
+    const p2 = document.getElementById('pw-2')?.value || '';
+    const msg = document.getElementById('pw-msg');
+    if (p1.length < 8) { msg.textContent = 'Le mot de passe doit contenir au moins 8 caractères.'; return; }
+    if (p1 !== p2) { msg.textContent = 'Les deux mots de passe ne sont pas identiques.'; return; }
+    msg.textContent = 'Enregistrement…';
+    try {
+      await Sync.changePassword(p1);
+      ui.sheet = null;
+      renderSheet();
+      toast('Mot de passe changé');
+    } catch (err) {
+      msg.textContent = err.message;
+    }
   },
   'ask-delete-account': () => {
     ui.sheet = { kind: 'confirm-account' };

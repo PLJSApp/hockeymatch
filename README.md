@@ -79,3 +79,15 @@ Le fichier de la tâche n'est pas dans ce dossier iCloud (macOS cache les dossie
 - « Allow new users to sign up » reste activé dans Supabase. « Add user » du tableau de bord est refusé tant que le crochet est actif.
 
 - Cache hmm-v19 (15/12/2026) : sw.js télécharge toujours les fichiers sur le serveur (cache: 'reload' à l'installation, 'no-cache' en arrière-plan). Avant, une nouvelle version pouvait garder d'anciens fichiers pendant 10 minutes sur l'iPhone.
+
+## Mots de passe (15/12/2026, cache hmm-v20)
+
+- 8 caractères minimum pour un nouveau compte (appli + Supabase > Authentication > Sign In / Providers > Email > Minimum password length = 8). Les comptes créés avant avec 6 caractères se connectent toujours.
+- « Changer mon mot de passe » dans l'écran Compte (arbitre connecté, sans e-mail).
+- Mot de passe oublié (pas encore d'envoi d'e-mails automatiques) : l'arbitre écrit à hockeymatchapp@icloud.com, puis dans SQL Editor :
+
+      update auth.users
+      set encrypted_password = extensions.crypt('MotDePasseProvisoire', extensions.gen_salt('bf'))
+      where email = 'adresse.de.l.arbitre@exemple.be';
+
+  On lui envoie ce mot de passe provisoire, il se connecte puis le change avec « Changer mon mot de passe ». Ses matchs ne sont pas touchés.

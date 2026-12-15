@@ -67,8 +67,10 @@ function frenchError(err) {
   if (/Invalid login credentials/i.test(msg)) return 'E-mail ou mot de passe incorrect.';
   if (/Email not confirmed/i.test(msg)) return "Confirme d'abord ton adresse avec le lien reçu par e-mail.";
   if (/User already registered/i.test(msg)) return 'Un compte existe déjà avec cet e-mail. Connecte-toi.';
-  if (/Password should be at least/i.test(msg)) return 'Le mot de passe doit contenir au moins 6 caractères.';
+  if (/Password should be at least/i.test(msg)) return 'Le mot de passe doit contenir au moins 8 caractères.';
   if (/rate limit/i.test(msg)) return 'Trop de tentatives. Réessaie dans quelques minutes.';
+  if (/should be different/i.test(msg)) return "Choisis un mot de passe différent de l'actuel.";
+  if (/reauthenticat/i.test(msg)) return 'Pour des raisons de sécurité, déconnecte-toi puis reconnecte-toi avant de changer ton mot de passe.';
   if (/code du club/i.test(msg)) return 'Code du club incorrect. Demande-le à hockeymatchapp@icloud.com.';
   if (/Signups not allowed/i.test(msg)) return 'Les inscriptions sont fermées. Demande un compte à hockeymatchapp@icloud.com.';
   if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) return 'Pas de connexion internet.';
@@ -133,6 +135,14 @@ export async function deleteAccount() {
   try { await sb.auth.signOut({ scope: 'local' }); } catch { /* compte déjà effacé */ }
   state.user = null;
   emit();
+}
+
+/// Change le mot de passe de l'arbitre connecté (pas d'e-mail : il est déjà connecté).
+export async function changePassword(password) {
+  if (!sb || !state.user) throw new Error('Pas connecté');
+  if (!navigator.onLine) throw new Error('Pas de connexion internet.');
+  const { error } = await sb.auth.updateUser({ password });
+  if (error) throw new Error(frenchError(error));
 }
 
 export async function signOut() {
