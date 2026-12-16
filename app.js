@@ -647,7 +647,15 @@ function accountView() {
     </div>
     <div class="hint" style="padding:0 4px">Les noms des joueurs restent sur ce téléphone. Les matchs sont effacés 12 mois après leur date.</div>
     ${s.available && s.user ? `
-    <button class="btn danger block" data-action="ask-delete-account">Supprimer mon compte</button>` : ''}`;
+    <button class="btn danger block" data-action="ask-delete-account">Supprimer mon compte</button>` : ''}
+    <div class="hint app-version" id="app-version">${versionLabel()}</div>`;
+}
+
+// Numéro de version affiché en bas de l'écran Compte.
+// À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
+const APP_VERSION = 23;
+function versionLabel() {
+  return `HockeyMatch Web · version ${APP_VERSION}`;
 }
 
 async function accountSubmit(mode) {

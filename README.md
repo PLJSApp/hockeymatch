@@ -50,7 +50,7 @@ Puis ouvre http://localhost:8000 dans Safari.
 - Organisation : Settings > Actions > General > Workflow permissions = Read and write (pour la tâche « Couleurs des clubs »).
 - Sur l'iPhone : ouvrir l'adresse dans Safari, puis Partager, puis « Sur l'écran d'accueil ».
 
-À chaque nouvelle version : change `CACHE` dans `sw.js` (par exemple `hmm-v2` devient `hmm-v3`), sinon les téléphones gardent l'ancienne version. Après une mise à jour, ouvre l'appli, ferme-la, puis rouvre-la.
+À chaque nouvelle version : change `CACHE` dans `sw.js` (par exemple `hmm-v2` devient `hmm-v3`), sinon les téléphones gardent l'ancienne version. Change aussi `APP_VERSION` dans `app.js` avec le même numéro : il s'affiche en bas de l'écran Compte (« HockeyMatch Web · version 23 »), ce qui permet de vérifier sur le téléphone quelle version est chargée. Après une mise à jour, ouvre l'appli, ferme-la, puis rouvre-la.
 
 ## Limites connues (web)
 

@@ -2,7 +2,8 @@
 // Stratégie : on sert la copie en cache tout de suite, et on la met à jour en arrière-plan.
 // Une nouvelle version de l'appli s'affiche donc au lancement suivant.
 // Les fichiers sont toujours relus sur le serveur (pas de copie périmée du navigateur).
-// Pense à changer CACHE à chaque mise en ligne d'une nouvelle version.
+// Pense à changer CACHE à chaque mise en ligne d'une nouvelle version,
+// et APP_VERSION dans app.js avec le même numéro (il s'affiche en bas de l'écran Compte).
 
 const CACHE = 'hmm-v23';
 const ASSETS = [
