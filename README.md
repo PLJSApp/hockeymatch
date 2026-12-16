@@ -27,6 +27,7 @@ Version web (PWA) de HockeyMatchManager.
 | `supabase/schema.sql` | Tables et règles de sécurité, à exécuter une fois dans Supabase |
 | `supabase/confidentialite-2026-12-14.sql` | Suppression du compte, effacement automatique (tâche de nuit), nettoyage des noms déjà en ligne |
 | `supabase/inscription-code-club.sql` | Création de compte avec le code du club (crochet Supabase « Before User Created ») |
+| `aide.html`, `aide/` | Mode d'emploi (rubrique Aide de l'écran Compte, « Comment ça marche » de la page parents) et ses captures |
 | `confidentialite.html` | Page « vos données », liée depuis l'écran Compte et la page parents |
 
 ## Tester sur ton Mac
@@ -40,13 +41,14 @@ python3 -m http.server 8000
 
 Puis ouvre http://localhost:8000 dans Safari.
 
-## Mettre en ligne sur GitHub Pages
+## En ligne
 
-1. Crée un dépôt sur github.com (par exemple `hockeymatch`).
-2. Dépose tous les fichiers de ce dossier à la racine du dépôt (bouton « Add file » puis « Upload files »).
-3. Dans le dépôt : Settings, puis Pages, puis « Deploy from a branch », branche `main`, dossier `/ (root)`.
-4. Après une minute, l'appli est en ligne à `https://<ton-compte>.github.io/hockeymatch/`.
-5. Sur l'iPhone, ouvre cette adresse dans Safari, puis Partager, puis « Sur l'écran d'accueil ».
+- Adresse de l'appli : https://pljsapp.github.io/hockeymatch/ (page parents : suivi.html, tableau iPad : tableau.html)
+- Dépôt GitHub : organisation **PLJSApp**, dépôt **hockeymatch** (anciennement pierresmons/hockeymatchumpire, déplacé le 16/12/2026). Les autres applis pourront rejoindre l'organisation : chacune aura l'adresse https://pljsapp.github.io/<nom du dépôt>/.
+- Mise en ligne : glisser les fichiers de ce dossier dans le dépôt (Add file, Upload files, Commit changes). GitHub Pages : branche `main`, dossier `/ (root)`.
+- Supabase (Authentication > URL Configuration) : Site URL et Redirect URLs = https://pljsapp.github.io/hockeymatch/
+- Organisation : Settings > Actions > General > Workflow permissions = Read and write (pour la tâche « Couleurs des clubs »).
+- Sur l'iPhone : ouvrir l'adresse dans Safari, puis Partager, puis « Sur l'écran d'accueil ».
 
 À chaque nouvelle version : change `CACHE` dans `sw.js` (par exemple `hmm-v2` devient `hmm-v3`), sinon les téléphones gardent l'ancienne version. Après une mise à jour, ouvre l'appli, ferme-la, puis rouvre-la.
 
@@ -91,3 +93,9 @@ Le fichier de la tâche n'est pas dans ce dossier iCloud (macOS cache les dossie
       where email = 'adresse.de.l.arbitre@exemple.be';
 
   On lui envoie ce mot de passe provisoire, il se connecte puis le change avec « Changer mon mot de passe ». Ses matchs ne sont pas touchés.
+
+## Mode d'emploi (16/12/2026, cache hmm-v23)
+
+- `aide.html` reprend le document Claude « HockeyMatch Web - Fonctionnalités » (guide de l'arbitre, parents, tableau iPad, club, données, limites, adresses), avec les captures dans `aide/`. Il marche hors ligne (fichiers dans `sw.js`).
+- **Règle : à chaque changement de fonctionnalité, on met à jour ensemble l'appli, `aide.html` (et ses captures si l'écran change), le document Claude, et son export PDF `aide/HockeyMatch-mode-emploi.pdf`.**
+- Le PDF est en ligne à https://pljsapp.github.io/hockeymatch/aide/HockeyMatch-mode-emploi.pdf (à envoyer par e-mail ou WhatsApp, ou à imprimer).

@@ -4,7 +4,7 @@
 // Les fichiers sont toujours relus sur le serveur (pas de copie périmée du navigateur).
 // Pense à changer CACHE à chaque mise en ligne d'une nouvelle version.
 
-const CACHE = 'hmm-v22';
+const CACHE = 'hmm-v23';
 const ASSETS = [
   './',
   './index.html',
@@ -21,6 +21,18 @@ const ASSETS = [
   './config.js',
   './suivi.html',
   './confidentialite.html',
+  './aide.html',
+  './aide/apercu.jpg',
+  './aide/compte.jpg',
+  './aide/nouveau-match.jpg',
+  './aide/composition.jpg',
+  './aide/ecran-numerote.jpg',
+  './aide/pendant-le-match.jpg',
+  './aide/timeline-rapport.jpg',
+  './aide/image-partagee.jpg',
+  './aide/partager.jpg',
+  './aide/page-parents.jpg',
+  './aide/tableau-ipad.jpg',
   './tableau.html',
   './tableau.js',
   './suivi.js',

@@ -631,6 +631,13 @@ function accountView() {
       </button>
     </div>
     <div class="hint" style="padding:0 4px">Les parents voient le chrono de la même façon que toi. Les temps de la timeline et du rapport restent en temps écoulé.</div>
+    <div class="section-title">Aide</div>
+    <div class="panel" style="padding:0;gap:0">
+      <a class="toggle-row" href="aide.html">
+        <span>Mode d'emploi<small class="hint" style="display:block;font-weight:500">Arbitrer, partager, page des parents, tableau iPad</small></span>
+        <span class="chev" aria-hidden="true">›</span>
+      </a>
+    </div>
     <div class="section-title">Confidentialité</div>
     <div class="panel" style="padding:0;gap:0">
       <a class="toggle-row" href="confidentialite.html">
