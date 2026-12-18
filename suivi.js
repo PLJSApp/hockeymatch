@@ -5,6 +5,7 @@
 //  - instantanément par diffusion en direct quand l'arbitre saisit quelque chose.
 // Le chrono est recalculé ici à partir de l'heure de départ envoyée par l'arbitre.
 
+import { patch } from './patch.js';
 import * as M from './model.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import * as Colors from './colors.js';
@@ -75,13 +76,13 @@ function cardChip(type) {
 }
 
 function render() {
-  if (ui.status === 'loading') { app.innerHTML = backLink + '<div class="msg"><b>Chargement…</b></div>'; return; }
+  if (ui.status === 'loading') { patch(app, backLink + '<div class="msg"><b>Chargement…</b></div>'); return; }
   if (ui.status === 'gone') {
-    app.innerHTML = `${backLink}<div class="msg"><b>Ce suivi n'est plus disponible</b>Le partage a été arrêté ou le lien a expiré.</div>`;
+    patch(app, `${backLink}<div class="msg"><b>Ce suivi n'est plus disponible</b>Le partage a été arrêté ou le lien a expiré.</div>`);
     return;
   }
   if (ui.status === 'error' || !ui.snap) {
-    app.innerHTML = `${backLink}<div class="msg"><b>Connexion impossible</b>Vérifie ta connexion internet. La page réessaie toute seule.</div>`;
+    patch(app, `${backLink}<div class="msg"><b>Connexion impossible</b>Vérifie ta connexion internet. La page réessaie toute seule.</div>`);
     return;
   }
 
@@ -191,7 +192,7 @@ function render() {
   const when = m.info?.date ? `${m.info.date.split('-').reverse().slice(0, 2).join('/')}${m.info.time ? ' ' + m.info.time : ''}` : '';
   const foot = [when, m.info?.venue].filter(Boolean).join(' · ');
 
-  app.innerHTML = `${backLink}
+  patch(app, `${backLink}
     <header class="sv-head">
       <div class="sv-top"><span class="sv-pool">${esc(pool || 'Match de hockey')}</span>${status}</div>
       <div class="sv-teams">
@@ -223,7 +224,7 @@ function render() {
         <div class="foot">${esc(foot)}${foot ? '<br>' : ''}${ui.connected ? 'Mise à jour en temps réel' : 'Reconnexion…'} · lecture seule<br><a href="aide.html#parents">Comment ça marche</a> · <a href="confidentialite.html">Confidentialité</a> · joueurs affichés par leur numéro uniquement</div>
       </aside>
     </div>
-  `;
+  `);
 }
 
 // MARK: - Démarrage

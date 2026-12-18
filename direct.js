@@ -3,6 +3,7 @@
 // (option dans Partager, désactivée par défaut). Lecture seule, sans compte, numéros uniquement.
 // Relue toutes les 15 s ; le chrono de chaque match est recalculé ici chaque seconde.
 
+import { patch } from './patch.js';
 import * as M from './model.js';
 import * as Colors from './colors.js';
 import { SUPABASE_URL, SUPABASE_KEY, VAPID_PUBLIC_KEY } from './config.js';
@@ -174,7 +175,7 @@ function render() {
     ${pushPanel()}
     ${body}
     <p class="dr-foot">Les joueurs n'apparaissent que par leur numéro. <a href="confidentialite.html">Confidentialité</a></p>`;
-  if (html !== ui.lastHtml) { app.innerHTML = html; ui.lastHtml = html; }
+  if (html !== ui.lastHtml) { patch(app, html); ui.lastHtml = html; }
 }
 
 Colors.loadClubColors().then(render);

@@ -3,6 +3,7 @@
 // Il suit le match comme la page parents (lecture seule, numéros uniquement) :
 // diffusion en direct + relecture de la base toutes les 30 s. Le chrono est recalculé sur place.
 
+import { patch } from './patch.js';
 import * as M from './model.js';
 import * as Colors from './colors.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
@@ -109,7 +110,7 @@ function render() {
   else if (ui.status === 'gone') html = `<div class="tb-msg"><b>Tableau indisponible</b>Le partage a été arrêté ou le lien a expiré.</div>`;
   else if (ui.status === 'error' || !ui.snap) html = `<div class="tb-msg"><b>Pas de connexion</b>Vérifie le Wi-Fi ou le partage de connexion. La page réessaie toute seule.</div>`;
   else html = board();
-  if (html !== ui.lastHtml) { app.innerHTML = html; ui.lastHtml = html; }
+  if (html !== ui.lastHtml) { patch(app, html); ui.lastHtml = html; }
 }
 
 function clockPanel(m, now, finished, countdown) {
