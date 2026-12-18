@@ -707,3 +707,20 @@ body.direct .st.pause { color: #7A3500; }
 .dr-foot { text-align: center; font-size: 12px; color: var(--text-3); margin-top: 16px; }
 .share-club-link { font-size: 13px; word-break: break-all; }
 .sv-back { display: inline-block; font-size: 15px; font-weight: 700; color: #185FA5; text-decoration: none; padding: calc(8px + env(safe-area-inset-top)) 4px 8px; }
+
+/* Notifications parents (page « En direct ») */
+.dr-item { display: flex; flex-direction: column; gap: 6px; }
+.dr-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 2px 4px; }
+.dr-follow { border: 1.5px solid #0B1F3A; background: #fff; color: #0B1F3A; border-radius: 999px; padding: 5px 11px; font-size: 12.5px; font-weight: 700; }
+.dr-follow.on { background: #0B1F3A; color: #fff; }
+.dr-push { display: flex; align-items: center; gap: 10px; background: #fff; border-radius: 14px; padding: 10px 12px; font-size: 13.5px; }
+.dr-push-txt { flex: 1; }
+.dr-bell { font-size: 18px; }
+.dr-manage { font-size: 14px; }
+.dr-msg { background: #E8F1FA; color: #0C447C; border-radius: 12px; padding: 9px 12px; font-size: 13.5px; }
+.dr-msg.soft { background: #F3F5F7; color: var(--text-3); }
+.dr-manage-box { background: #fff; border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.dr-sub { font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); margin: 8px 0 2px; }
+.dr-team { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; font-size: 14.5px; border-bottom: 1px solid #eef2f0; }
+.dr-tg { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; border: 0; background: none; font: inherit; font-size: 14.5px; color: var(--text); border-bottom: 1px solid #eef2f0; text-align: left; }
+.dr-note { font-size: 12px; color: var(--text-3); margin: 8px 0 0; }
