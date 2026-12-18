@@ -49,6 +49,30 @@ const ui = {
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// Noms importés pour des équipes sans match sur ce téléphone (effacés après 12 mois, comme les matchs)
+const BOOK_KEY = 'hmm.namesbook.v1';
+const BACKUP_KEY = 'hmm.namesbackup.v1';
+function readJSON(key) {
+  try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; }
+}
+function writeJSON(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* stockage plein ou bloqué */ }
+}
+function namesBook() {
+  const b = readJSON(BOOK_KEY);
+  if (!b || !b.teams) return {};
+  if (Date.now() - (b.savedAt || 0) > M.RETENTION_DAYS * 86400000) { localStorage.removeItem(BOOK_KEY); return {}; }
+  return b.teams;
+}
+function namesStatus() {
+  const teams = M.namesOnDevice(matches);
+  const count = M.namesCount(teams);
+  const backup = readJSON(BACKUP_KEY);
+  const saved = new Set(backup?.sig || []);
+  const unsaved = M.namesSignature(teams).filter((k) => !saved.has(k)).length;
+  return { teams, count, teamCount: teams.size, backupAt: backup?.at || null, unsaved };
+}
+
 function save() {
   if (!M.saveMatches(matches)) toast('Erreur de sauvegarde sur cet appareil');
 }
@@ -73,6 +97,7 @@ function toast(msg) {
 }
 
 const ICON = {
+  cloud: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4.6 4.4 0 0 1 0-9 5 4.5 0 0 1 11 2h1a3.5 3.5 0 0 1 0 7h-1"/><path d="M9 15l3-3 3 3M12 12v9"/></svg>',
   pencil: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
   back: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
   plus: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
@@ -235,8 +260,33 @@ function homeView() {
       <h1>Matchs</h1>
       <div class="side right"><button class="iconbtn" data-action="new" aria-label="Nouveau match">${ICON.plus}</button></div>
     </div>
+    <div id="home-sync">${homeSyncNote()}</div>
     ${list.length ? rows : '<div class="empty"><b>Aucun match</b>Appuie sur + pour créer un match.</div>'}
   `;
+}
+
+/// Écran Matchs : bandeau quand il n'y a pas de compte, ligne discrète quand des matchs attendent d'être envoyés.
+function clockLeftText(m) {
+  return M.formatMMSS(M.periodDuration(m) - M.displayedSeconds(m));
+}
+
+function homeSyncNote() {
+  const s = Sync.state;
+  if (!s.available || !matches.length) return '';
+  if (!s.user) {
+    const n = matches.length;
+    return `
+      <div class="nosync-banner" role="status">
+        <b>Pas de compte : ${n} match${n > 1 ? 's' : ''} seulement sur ce téléphone</b>
+        <span>${n > 1 ? 'Ils ne sont pas sauvegardés et ne peuvent pas être partagés' : 'Il n\'est pas sauvegardé et ne peut pas être partagé'} avec les parents.</span>
+        <button class="btn block" data-action="account">Créer un compte ou se connecter</button>
+        <small>Code du club : hockeymatchapp@icloud.com</small>
+      </div>`;
+  }
+  const pending = Sync.pendingCount();
+  if (!pending) return '';
+  const why = !s.online ? ' (pas de réseau)' : s.syncing ? ' (envoi en cours)' : '';
+  return `<div class="pending-note">${ICON.cloud}<span>${pending} match${pending > 1 ? 's' : ''} en attente d'envoi${why}</span></div>`;
 }
 
 // MARK: - Écran Nouveau match
@@ -330,15 +380,18 @@ function markTouched(key) {
 function applyRoster(key) {
   const d = ui.draft;
   const name = key === 'A' ? d.teamAName : d.teamBName;
-  const r = M.lastRoster(matches, name, d.editId);
+  const r = M.lastRoster(matches, name, d.editId, namesBook());
   d.rosterFrom = { ...(d.rosterFrom || {}) };
+  d.rosterFilled = { ...(d.rosterFilled || {}) };
   if (r) {
     d.selections[key] = r.selections;
-    d.rosterFrom[key] = r.date;
+    d.rosterFrom[key] = r.fromFile ? 'fichier' : r.date;
+    d.rosterFilled[key] = r.filled;
     markTouched(key);
   } else if (!d.touched?.[key]) {
     d.selections[key] = M.defaultSelections(maxP());
     d.rosterFrom[key] = null;
+    d.rosterFilled[key] = 0;
   }
 }
 
@@ -353,8 +406,14 @@ function gridHint(key) {
   if (n > max && !d.editId) {
     return `<span style="color:var(--red-text);font-weight:700"><b id="count-${key}">${n}</b>/${max} joueurs : retire ${n - max} joueur${n - max > 1 ? 's' : ''} (maximum ${max} sur la feuille de match).</span>`;
   }
+  const guessed = d.selections[key].filter((x) => x.guess).length;
+  const filledNote = guessed
+    ? ` <b>${guessed} nom${guessed > 1 ? 's' : ''} complété${guessed > 1 ? 's' : ''}</b> depuis des matchs plus anciens (en italique) : vérifie-les.`
+    : '';
   const from = d.rosterFrom?.[key]
-    ? `<span class="roster-note">Composition reprise du match du ${esc(d.rosterFrom[key].split('-').reverse().join('/'))}. <button class="linkbtn" style="min-height:0;padding:0;font-size:12px" data-action="roster-reset" data-team="${key}">Repartir des numéros 1 à ${max}</button></span><br>`
+    ? `<span class="roster-note">${d.rosterFrom[key] === 'fichier'
+      ? 'Composition reprise du fichier de noms importé (noms en italique) : vérifie les numéros présents.'
+      : `Composition reprise du match du ${esc(d.rosterFrom[key].split('-').reverse().join('/'))}.${filledNote}`} <button class="linkbtn" style="min-height:0;padding:0;font-size:12px" data-action="roster-reset" data-team="${key}">Repartir des numéros 1 à ${max}</button></span><br>`
     : '';
   return from + (namesMode(key)
     ? `<b id="count-${key}">${n}</b>/${maxP()} joueurs · touche un numéro pour lui donner un nom et un rôle (GK, capitaine). Les noms restent sur ce téléphone.`
@@ -389,7 +448,7 @@ function gridCells(key) {
     let role = '';
     if (s && (s.isGK || s.isCaptain)) role = s.isGK && s.isCaptain ? 'GK·C' : (s.isGK ? 'GK' : 'C');
     html += `<button class="cell ${cls}" data-num="${n}" data-team="${key}" aria-pressed="${s ? 'true' : 'false'}">
-      <span>${n}</span>${s && s.name ? `<span class="nm">${esc(s.name)}</span>` : ''}${role ? `<span class="role">${role}</span>` : ''}
+      <span>${n}</span>${s && s.name ? `<span class="nm ${s.guess ? 'guess' : ''}">${esc(s.name)}</span>` : ''}${role ? `<span class="role">${role}</span>` : ''}
     </button>`;
   }
   return html;
@@ -623,6 +682,7 @@ function accountView() {
       <div class="side right"></div>
     </div>
     ${body}
+    ${namesSection()}
     <div class="section-title">Réglages</div>
     <div class="panel" style="padding:0;gap:0">
       <button class="toggle-row" data-action="toggle-countdown" role="switch" aria-checked="${prefs.countdown}">
@@ -651,9 +711,103 @@ function accountView() {
     <div class="hint app-version" id="app-version">${versionLabel()}</div>`;
 }
 
+function namesSection() {
+  const st = namesStatus();
+  const when = st.backupAt ? new Date(st.backupAt).toLocaleDateString('fr-BE', { day: 'numeric', month: 'short' }) : 'jamais';
+  const warn = st.count && st.unsaved
+    ? `<div class="names-warn">${st.unsaved} nom${st.unsaved > 1 ? 's' : ''} ${st.backupAt ? `ajouté${st.unsaved > 1 ? 's' : ''} ou modifié${st.unsaved > 1 ? 's' : ''} depuis la dernière sauvegarde` : 'pas encore sauvegardé' + (st.unsaved > 1 ? 's' : '')}</div>`
+    : '';
+  return `
+    <div class="section-title">Noms des joueurs</div>
+    <div class="panel">
+      <div class="kv"><span>Sur ce téléphone</span><b>${st.count} nom${st.count > 1 ? 's' : ''} · ${st.teamCount} équipe${st.teamCount > 1 ? 's' : ''}</b></div>
+      <div class="kv"><span>Dernière sauvegarde</span><span>${esc(when)}</span></div>
+      ${warn}
+      <button class="btn primary block" data-action="names-export" ${st.count ? '' : 'disabled'}>Exporter les noms</button>
+      <button class="btn outline block" data-action="names-import">Importer un fichier</button>
+      <input type="file" id="names-file" accept=".json,application/json" hidden>
+      <span class="hint">Les noms ne partent jamais en ligne. Garde le fichier dans ton iCloud pour les retrouver sur un autre téléphone. Il contient des noms d'enfants : garde-le pour toi.</span>
+    </div>`;
+}
+
+function namesImportSheet(s) {
+  const p = s.plan;
+  const rows = p.teams.map((t) => `<div class="kv"><span>${esc(t.team)}</span><b>${t.added ? `${t.added} nouveau${t.added > 1 ? 'x' : ''}` : 'déjà là'}${t.same ? ` · ${t.same} identique${t.same > 1 ? 's' : ''}` : ''}</b></div>`).join('');
+  const conflicts = p.conflicts.map((c) => {
+    const id = `${c.key}#${c.number}`;
+    const take = s.take.has(id);
+    return `
+      <div class="panel conflict">
+        <b>${esc(c.team)} · n° ${c.number}</b>
+        <div class="kv"><span>Sur le téléphone</span><span>${esc(c.local)}</span></div>
+        <div class="kv"><span>Dans le fichier</span><span>${esc(c.file)}</span></div>
+        <div class="seg" role="group" aria-label="Nom à garder pour le numéro ${c.number}">
+          <button data-action="names-pick" data-id="${esc(id)}" data-v="local" class="${take ? '' : 'on'}">Garder ${esc(c.local)}</button>
+          <button data-action="names-pick" data-id="${esc(id)}" data-v="file" class="${take ? 'on' : ''}">Prendre ${esc(c.file)}</button>
+        </div>
+      </div>`;
+  }).join('');
+  return `
+    <div class="topbar">
+      <div class="side"><button class="linkbtn" data-action="close-sheet">Annuler</button></div>
+      <h1>Importer</h1>
+      <div class="side right"><button class="linkbtn bold" data-action="names-apply">Appliquer</button></div>
+    </div>
+    <div class="panel">
+      <span class="hint">${esc(s.fileName)}${s.file.exportedAt ? ' · exporté le ' + esc(new Date(s.file.exportedAt).toLocaleDateString('fr-BE')) : ''}</span>
+      ${rows}
+    </div>
+    ${p.conflicts.length ? `<div class="section-title">${p.conflicts.length} conflit${p.conflicts.length > 1 ? 's' : ''}</div>${conflicts}` : ''}
+    <div class="hint" style="padding:0 4px">Les noms déjà présents ne sont pas remplacés sans ton choix. Les numéros sans nom reçoivent celui du fichier.</div>`;
+}
+
+async function exportNames() {
+  const st = namesStatus();
+  if (!st.count) return;
+  const data = M.namesExport(st.teams);
+  const day = new Date().toISOString().slice(0, 10);
+  const file = new File([JSON.stringify(data, null, 2)], `HockeyMatch-noms-${day}.json`, { type: 'application/json' });
+  const done = () => {
+    writeJSON(BACKUP_KEY, { at: Date.now(), sig: M.namesSignature(st.teams) });
+    render();
+  };
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: 'Noms des joueurs HockeyMatch' });
+      done();
+      toast('Noms exportés');
+    } catch (e) {
+      if (e?.name !== 'AbortError') toast('Export impossible sur ce navigateur');
+    }
+    return;
+  }
+  const url = URL.createObjectURL(file);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = file.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  done();
+  toast('Fichier téléchargé');
+}
+
+async function readNamesFile(f) {
+  try {
+    const text = await f.text();
+    const file = M.parseNamesFile(text);
+    const plan = M.planNamesImport(file, M.namesOnDevice(matches));
+    ui.sheet = { kind: 'names-import', file, plan, fileName: f.name, take: new Set() };
+    renderSheet();
+  } catch (err) {
+    toast(err?.message || 'Fichier illisible');
+  }
+}
+
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 23;
+const APP_VERSION = 24;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }
@@ -724,6 +878,9 @@ function refreshSyncUi() {
       const v = document.getElementById('share-viewers');
       if (v) v.textContent = viewersLabel();
     }
+  } else if (ui.route.view === 'home') {
+    const el = document.getElementById('home-sync');
+    if (el) el.innerHTML = homeSyncNote();
   } else if (ui.route.view === 'account') {
     // Ne pas effacer un champ en cours de saisie
     const typing = document.activeElement && document.activeElement.tagName === 'INPUT';
@@ -1293,6 +1450,26 @@ function renderSheet() {
         <button class="btn block" data-action="close-sheet">Annuler</button>`;
       break;
 
+    case 'names-import':
+      body = namesImportSheet(s);
+      break;
+
+    case 'confirm-period': {
+      const susp = M.activeSuspensions(m).filter((x) => x.remainingSeconds != null);
+      const next = M.periodLabelFromIndex(m, m.clockPeriodIndex + 1);
+      const brk = M.breakSecondsAfter(m);
+      body = `
+        <h2 style="padding-top:12px">Terminer ${M.periodLabel(m)} maintenant ?</h2>
+        <span class="hint" style="font-size:14px">Il reste <b class="num">${clockLeftText(m)}</b> au chrono.${brk ? ` La pause de ${brk >= 60 && brk % 60 === 0 ? brk / 60 + ' min' : M.formatMMSS(brk)} démarrera.` : ''}</span>
+        ${susp.length ? `
+          <div class="hint">Suspensions en cours</div>
+          ${susp.map((x) => `<div class="period-susp" data-type="${x.type}"><span class="chip-card"></span><b>${esc(M.playerNumberLabel(m, x.teamId, x.playerId) || 'Banc')}</b><span>${esc(M.teamName(m, x.teamId))}</span><span class="num" style="margin-left:auto">${M.formatMMSS(x.remainingSeconds)}</span></div>`).join('')}
+          <div class="hint">Elles continuent en ${next} avec leur temps restant.</div>` : ''}
+        <button class="btn primary block" style="height:48px" data-action="next-period-confirm">Terminer ${M.periodLabel(m)}</button>
+        <button class="btn block" data-action="close-sheet">Continuer ${M.periodLabel(m)}</button>`;
+      break;
+    }
+
     case 'confirm':
       body = `
         <h2 style="padding-top:12px">${esc(s.title)}</h2>
@@ -1635,6 +1812,35 @@ const actions = {
     go('#/');
   },
   'player-role': (d) => { ui.sheet.role = d.v; renderSheet(); },
+  'names-export': () => { exportNames(); },
+  'names-import': () => {
+    const input = document.getElementById('names-file');
+    if (!input) return;
+    input.value = '';
+    input.onchange = () => { if (input.files?.[0]) readNamesFile(input.files[0]); };
+    input.click();
+  },
+  'names-pick': (d) => {
+    const s = ui.sheet;
+    if (d.v === 'file') s.take.add(d.id); else s.take.delete(d.id);
+    renderSheet();
+  },
+  'names-apply': () => {
+    const s = ui.sheet;
+    const keep = new Set(s.plan.conflicts.map((c) => `${c.key}#${c.number}`).filter((id) => !s.take.has(id)));
+    const { changedIds, book } = M.applyNamesImport(matches, s.file, s.take, keep);
+    if (Object.keys(book).length) {
+      const old = namesBook();
+      writeJSON(BOOK_KEY, { savedAt: Date.now(), teams: { ...old, ...book } });
+    }
+    save();
+    ui.sheet = null;
+    renderSheet();
+    render();
+    const n = s.plan.added + s.take.size;
+    toast(n ? `${n} nom${n > 1 ? 's' : ''} importé${n > 1 ? 's' : ''}` : 'Rien de nouveau dans ce fichier');
+    void changedIds;
+  },
   'player-save': () => {
     const s = ui.sheet;
     const sels = ui.draft.selections[s.key];
@@ -1642,11 +1848,13 @@ const actions = {
     const isCaptain = s.role === 'c' || s.role === 'gkc';
     if (isCaptain) sels.forEach((x) => { x.isCaptain = false; }); // un seul capitaine par équipe
     const p = sels.find((x) => x.number === s.number);
-    if (p) { p.name = s.name.trim(); p.isGK = isGK; p.isCaptain = isCaptain; }
+    if (p) { p.name = s.name.trim(); p.isGK = isGK; p.isCaptain = isCaptain; p.guess = false; }
     markTouched(s.key);
     ui.sheet = null;
     renderSheet();
     refreshGrid(s.key);
+    const h = document.getElementById('grid-hint-' + s.key);
+    if (h) h.innerHTML = gridHint(s.key);
   },
 
   // Chrono
@@ -1699,6 +1907,17 @@ const actions = {
   },
   'next-period': () => {
     const m = currentMatch();
+    if (!M.isLastPeriod(m) && M.displayedSeconds(m) < M.periodDuration(m) && !M.isNotStarted(m)) {
+      ui.sheet = { kind: 'confirm-period' };
+      renderSheet();
+      return;
+    }
+    actions['next-period-confirm']();
+  },
+  'next-period-confirm': () => {
+    const m = currentMatch();
+    ui.sheet = null;
+    renderSheet();
     if (!M.isOnBreak(m) && !M.isLastPeriod(m) && M.startBreak(m)) { ui.breakSoonAlerted = false; ui.breakEndAlerted = false; }
     if (M.nextPeriod(m)) {
       ui.periodAlerted = false;

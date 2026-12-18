@@ -93,11 +93,11 @@ function suspensionChip(m, x) {
 
 /// Joueurs dont la suspension vient de se terminer (en temps de jeu) : « #5 PEUT RENTRER ».
 function returning(m, now) {
-  const rgs = M.runningGameSeconds(m, now);
+  const played = M.playedSeconds(m, now);
   return m.events
     .filter((e) => M.isValidEvent(e) && (e.type === 'cardGreen' || e.type === 'cardYellow'))
     .filter((e) => {
-      const over = rgs - (e.runningGameSeconds + M.cardDuration(m, e));
+      const over = played - (M.playedAtEvent(m, e) + M.cardDuration(m, e));
       return over >= 0 && over < RETURN_ALERT_SECONDS;
     });
 }

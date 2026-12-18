@@ -167,25 +167,199 @@ export function draftIsValid(d) {
 }
 
 /// Composition de l'équipe du même nom lors de son dernier match (numéros, noms, rôles).
-export function lastRoster(matches, teamName, excludeId = null) {
-  const key = (teamName || '').trim().toLowerCase();
+/// Les numéros viennent du dernier match. Un numéro sans nom est complété avec le nom le plus récent
+/// trouvé pour ce numéro dans les matchs plus anciens de la même équipe, puis dans les noms importés
+/// (`book`). Ces noms complétés portent `guess: true` pour être signalés à l'arbitre.
+export function lastRoster(matches, teamName, excludeId = null, book = null) {
+  const key = teamKey(teamName);
   if (!key) return null;
-  let best = null;
+  const found = [];
   for (const m of matches) {
     if (m.id === excludeId) continue;
     for (const team of [m.teamA, m.teamB]) {
-      if (team.name.trim().toLowerCase() !== key || !team.players.length) continue;
-      const when = m.info?.date ? Date.parse(m.info.date) : m.createdAt;
-      if (!best || when > best.when) best = { when, team, date: m.info?.date || null, createdAt: m.createdAt };
+      if (!team || teamKey(team.name) !== key || !team.players?.length) continue;
+      found.push({ when: matchWhen(m), team, date: m.info?.date || null, createdAt: m.createdAt });
     }
   }
-  if (!best) return null;
+  if (!found.length) {
+    // Équipe sans match sur ce téléphone : composition reprise du fichier de noms importé
+    const names = book?.[key];
+    if (!names || !Object.keys(names).length) return null;
+    const selections = Object.entries(names)
+      .map(([n, name]) => ({ number: Number(n), isGK: false, isCaptain: false, name, guess: true }))
+      .sort((a, b) => a.number - b.number);
+    return { date: null, fromFile: true, selections, filled: selections.length };
+  }
+  found.sort((a, b) => b.when - a.when);
+  const best = found[0];
+  let filled = 0;
+  const selections = best.team.players
+    .map((p) => ({ number: p.number, isGK: !!p.isGK, isCaptain: !!p.isCaptain, name: p.name || '' }))
+    .sort((a, b) => a.number - b.number);
+  for (const sel of selections) {
+    if (sel.name) continue;
+    let name = '';
+    for (const older of found.slice(1)) {
+      const p = older.team.players.find((x) => x.number === sel.number && x.name);
+      if (p) { name = p.name; break; }
+    }
+    if (!name && book?.[key]?.[sel.number]) name = book[key][sel.number];
+    if (name) { sel.name = name; sel.guess = true; filled += 1; }
+  }
   return {
     date: best.date || new Date(best.createdAt).toISOString().slice(0, 10),
-    selections: best.team.players
-      .map((p) => ({ number: p.number, isGK: !!p.isGK, isCaptain: !!p.isCaptain, name: p.name || '' }))
-      .sort((a, b) => a.number - b.number),
+    selections,
+    filled,
   };
+}
+
+function matchWhen(m) {
+  const d = m.info?.date ? Date.parse(m.info.date + (m.info.time ? 'T' + m.info.time : '')) : NaN;
+  return Number.isFinite(d) ? d : (m.createdAt || 0);
+}
+
+export function teamKey(name) {
+  return (name || '').trim().toLowerCase();
+}
+
+// MARK: - Noms des joueurs : sauvegarde et import (restent sur le téléphone, jamais en ligne)
+
+/// Noms connus sur ce téléphone : pour chaque équipe et chaque numéro, le nom le plus récent.
+/// Retourne { teams: Map(key -> { name, players: Map(number -> name) }) }.
+export function namesOnDevice(matches) {
+  const teams = new Map();
+  const sorted = [...matches].sort((a, b) => matchWhen(b) - matchWhen(a));
+  for (const m of sorted) {
+    for (const team of [m.teamA, m.teamB]) {
+      if (!team) continue;
+      const key = teamKey(team.name);
+      if (!key) continue;
+      for (const p of team.players || []) {
+        if (!p.name) continue;
+        if (!teams.has(key)) teams.set(key, { name: team.name.trim(), players: new Map() });
+        const t = teams.get(key);
+        if (!t.players.has(p.number)) t.players.set(p.number, p.name);
+      }
+    }
+  }
+  return teams;
+}
+
+/// Clés « équipe|numéro|nom » : sert à compter les noms ajoutés depuis la dernière sauvegarde.
+export function namesSignature(teams) {
+  const out = [];
+  for (const [key, t] of teams) for (const [n, name] of t.players) out.push(`${key}|${n}|${name}`);
+  return out;
+}
+
+export function namesCount(teams) {
+  let n = 0;
+  for (const t of teams.values()) n += t.players.size;
+  return n;
+}
+
+/// Contenu du fichier d'export.
+export function namesExport(teams, now = Date.now()) {
+  return {
+    app: 'HockeyMatch',
+    type: 'noms-joueurs',
+    version: 1,
+    exportedAt: new Date(now).toISOString(),
+    note: 'Noms des joueurs saisis par l\'arbitre. Fichier privé : contient des noms d\'enfants.',
+    teams: [...teams.values()]
+      .sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+      .map((t) => ({
+        team: t.name,
+        players: [...t.players].sort((a, b) => a[0] - b[0]).map(([number, name]) => ({ number, name })),
+      })),
+  };
+}
+
+/// Lit un fichier d'export. Lève une erreur lisible si ce n'est pas un fichier de noms HockeyMatch.
+export function parseNamesFile(text) {
+  let data;
+  try { data = JSON.parse(text); } catch { throw new Error('Ce fichier n\'est pas un fichier de noms HockeyMatch.'); }
+  if (!data || data.type !== 'noms-joueurs' || !Array.isArray(data.teams)) throw new Error('Ce fichier n\'est pas un fichier de noms HockeyMatch.');
+  const teams = [];
+  for (const t of data.teams) {
+    const name = String(t?.team || '').trim().slice(0, 80);
+    if (!name || !Array.isArray(t.players)) continue;
+    const players = [];
+    for (const p of t.players) {
+      const number = Number(p?.number);
+      const pname = String(p?.name || '').trim().slice(0, 40);
+      if (Number.isInteger(number) && number >= 1 && number <= 99 && pname) players.push({ number, name: pname });
+    }
+    if (players.length) teams.push({ team: name, players });
+  }
+  if (!teams.length) throw new Error('Ce fichier ne contient aucun nom.');
+  return { exportedAt: data.exportedAt || null, teams };
+}
+
+/// Compare un fichier importé avec les noms du téléphone.
+/// Retourne { teams: [{ team, key, added, same }], conflicts: [{ team, key, number, local, file }], added }.
+export function planNamesImport(file, onDevice) {
+  const teams = [];
+  const conflicts = [];
+  let added = 0;
+  for (const t of file.teams) {
+    const key = teamKey(t.team);
+    const local = onDevice.get(key)?.players || new Map();
+    let a = 0; let same = 0;
+    for (const p of t.players) {
+      const cur = local.get(p.number);
+      if (!cur) a += 1;
+      else if (cur === p.name) same += 1;
+      else conflicts.push({ team: t.team, key, number: p.number, local: cur, file: p.name });
+    }
+    added += a;
+    teams.push({ team: t.team, key, added: a, same, total: t.players.length });
+  }
+  return { teams, conflicts, added };
+}
+
+/// Applique un import aux matchs du téléphone.
+/// - numéros sans nom : reçoivent le nom du fichier (dans tous les matchs de l'équipe) ;
+/// - conflits gardés « téléphone » (`keepLocal`) : le nom du fichier est ignoré ;
+/// - conflits où l'arbitre a choisi le fichier : le nom change dans le dernier match de l'équipe,
+///   celui qui sert de modèle aux prochains matchs.
+/// Retourne { changedIds, book } : `book` garde tous les noms du fichier, utilisés en dernier recours
+/// pour compléter une composition (numéro absent des matchs du téléphone, équipe sans match).
+export function applyNamesImport(matches, file, takeFile = new Set(), keepLocal = new Set()) {
+  const changed = new Set();
+  const byKey = new Map(file.teams.map((t) => [teamKey(t.team), new Map(t.players.map((p) => [p.number, p.name]))]));
+  // Conflit où l'arbitre garde son nom : le nom du fichier n'est utilisé nulle part
+  for (const id of keepLocal) {
+    const [key, num] = id.split('#');
+    byKey.get(key)?.delete(Number(num));
+  }
+  const latest = new Map();
+  for (const m of [...matches].sort((a, b) => matchWhen(b) - matchWhen(a))) {
+    for (const team of [m.teamA, m.teamB]) {
+      const key = teamKey(team?.name);
+      if (key && !latest.has(key) && team.players?.length) latest.set(key, { m, team });
+    }
+  }
+  for (const m of matches) {
+    for (const team of [m.teamA, m.teamB]) {
+      const names = byKey.get(teamKey(team?.name));
+      if (!names) continue;
+      for (const p of team.players || []) {
+        if (!p.name && names.has(p.number)) { p.name = names.get(p.number); changed.add(m.id); }
+      }
+    }
+  }
+  for (const id of takeFile) {
+    const [key, num] = id.split('#');
+    const l = latest.get(key);
+    const name = byKey.get(key)?.get(Number(num));
+    if (!l || !name) continue;
+    const p = l.team.players.find((x) => x.number === Number(num));
+    if (p && p.name !== name) { p.name = name; changed.add(l.m.id); }
+  }
+  const book = {};
+  for (const [key, names] of byKey) book[key] = Object.fromEntries(names);
+  return { changedIds: [...changed], book };
 }
 
 function buildTeam(name, selections) {
@@ -247,6 +421,23 @@ export function displayedSeconds(m, now = Date.now()) {
     return Math.min(max, m.clockAccumulatedSeconds + delta);
   }
   return Math.min(max, m.clockAccumulatedSeconds);
+}
+
+/// Secondes de jeu sautées quand une période a été terminée avant la fin du chrono, avant la période `index`.
+function skippedBefore(m, index) {
+  let total = 0;
+  for (const [k, v] of Object.entries(m.periodSkips || {})) if (Number(k) < index) total += v;
+  return total;
+}
+
+/// Temps réellement joué au moment d'un événement (sans le temps sauté des périodes terminées en avance).
+export function playedAtEvent(m, e) {
+  return e.runningGameSeconds - skippedBefore(m, e.periodIndex ?? 0);
+}
+
+/// Temps réellement joué maintenant.
+export function playedSeconds(m, now = Date.now()) {
+  return runningGameSeconds(m, now) - skippedBefore(m, m.clockPeriodIndex);
 }
 
 export function runningGameSeconds(m, now = Date.now()) {
@@ -353,6 +544,9 @@ export function addManualSeconds(m, delta, now = Date.now()) {
 export function nextPeriod(m, now = Date.now()) {
   pauseClock(m, now);
   if (m.clockPeriodIndex + 1 < totalPeriods(m)) {
+    // Période terminée avant la fin du chrono : ce temps n'a pas été joué, les suspensions continuent
+    const left = periodDuration(m) - m.clockAccumulatedSeconds;
+    if (left > 0) m.periodSkips = { ...(m.periodSkips || {}), [m.clockPeriodIndex]: left };
     m.clockPeriodIndex += 1;
     m.clockAccumulatedSeconds = 0;
     m.clockIsRunning = false;
@@ -557,12 +751,12 @@ export function cardDuration(m, e) {
 }
 
 export function activeSuspensions(m, now = Date.now()) {
-  const nowRGS = runningGameSeconds(m, now);
+  const nowPlayed = playedSeconds(m, now);
   const result = [];
   for (const e of m.events) {
     if (!isValidEvent(e)) continue;
     if (e.type === 'cardGreen' || e.type === 'cardYellow') {
-      const remaining = e.runningGameSeconds + cardDuration(m, e) - nowRGS;
+      const remaining = playedAtEvent(m, e) + cardDuration(m, e) - nowPlayed;
       if (remaining > 0) result.push({ id: e.id, teamId: e.teamId, playerId: e.playerId, type: e.type, remainingSeconds: remaining });
     } else if (e.type === 'cardRed') {
       result.push({ id: e.id, teamId: e.teamId, playerId: e.playerId, type: e.type, remainingSeconds: null });
@@ -573,10 +767,10 @@ export function activeSuspensions(m, now = Date.now()) {
 
 /// Cartons verts/jaunes déjà terminés (pour ne pas re-sonner à la réouverture d'un match).
 export function finishedTimedCardIds(m, now = Date.now()) {
-  const nowRGS = runningGameSeconds(m, now);
+  const nowPlayed = playedSeconds(m, now);
   return m.events
     .filter((e) => isValidEvent(e) && (e.type === 'cardGreen' || e.type === 'cardYellow'))
-    .filter((e) => nowRGS >= e.runningGameSeconds + cardDuration(m, e))
+    .filter((e) => nowPlayed >= playedAtEvent(m, e) + cardDuration(m, e))
     .map((e) => e.id);
 }
 
@@ -771,6 +965,7 @@ export function publicSnapshot(m, opts = {}) {
     clockIsRunning: m.clockIsRunning,
     clockStartedAt: m.clockStartedAt,
     breakEndsAt: m.breakEndsAt ?? null,
+    periodSkips: m.periodSkips || null,
     breakAfter: m.breakAfter ?? null,
     halftimeSeconds: m.halftimeSeconds || 300,
     pcEnd: showPC ? (opts.pcEnd ?? null) : null,
@@ -797,6 +992,7 @@ export function matchFromSnapshot(s) {
     clockIsRunning: s.clockIsRunning,
     clockStartedAt: s.clockStartedAt,
     breakEndsAt: s.breakEndsAt ?? null,
+    periodSkips: s.periodSkips || null,
     breakAfter: s.breakAfter ?? null,
     halftimeSeconds: s.halftimeSeconds || 300,
     info: s.info || null,

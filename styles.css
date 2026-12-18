@@ -627,3 +627,21 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .ev-hist { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 6px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--text-2); }
 .ev-hist > div:not(.ev-l) { display: flex; gap: 8px; }
 .ev-hist .num { font-family: 'Oswald', 'Arial Narrow', sans-serif; color: var(--text-3); flex: none; }
+
+/* Bloc 1 (18/12/2026) : noms, bandeau sans compte, confirmation de fin de période */
+.cell .nm.guess { font-style: italic; opacity: 1; }
+.cell.on .nm.guess { color: #FDBA74; }
+.nosync-banner { background: #FFF3E6; border: 1.5px solid #F4A259; color: #7A3500; border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; font-size: 13.5px; line-height: 1.4; }
+.nosync-banner b { font-size: 14.5px; }
+.nosync-banner .btn { margin-top: 6px; background: #7A3500; color: #fff; border: 0; }
+.nosync-banner small { font-size: 12px; }
+.pending-note { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2, #5b6770); padding: 0 4px 8px; }
+.kv { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 14px; }
+.kv > span:first-child { color: var(--text-2, #5b6770); }
+.names-warn { background: #FFF3E6; color: #7A3500; border-radius: 10px; padding: 8px 10px; font-size: 13px; font-weight: 600; }
+.panel.conflict { gap: 6px; }
+.period-susp { display: flex; align-items: center; gap: 10px; background: #2A2410; color: #fff; border-radius: 12px; padding: 8px 12px; font-size: 14px; }
+.period-susp[data-type="cardGreen"] { background: #12261A; }
+.period-susp .chip-card { width: 10px; height: 14px; border-radius: 2px; background: #FACC15; flex: none; }
+.period-susp[data-type="cardGreen"] .chip-card { background: #22C55E; }
+.period-susp span:not(.chip-card):not(.num) { font-size: 12.5px; color: #C9D2DE; }
