@@ -5,7 +5,7 @@
 // Pense à changer CACHE à chaque mise en ligne d'une nouvelle version,
 // et APP_VERSION dans app.js avec le même numéro (il s'affiche en bas de l'écran Compte).
 
-const CACHE = 'hmm-v34';
+const CACHE = 'hmm-v35';
 const ASSETS = [
   './',
   './index.html',
@@ -36,6 +36,8 @@ const ASSETS = [
   './aide/partager.jpg',
   './aide/page-parents.jpg',
   './aide/tableau-ipad.jpg',
+  './aide/alertes.jpg',
+  './aide/page-club.jpg',
   './tableau.html',
   './tableau.js',
   './suivi.js',
