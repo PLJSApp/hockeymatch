@@ -771,7 +771,10 @@ async function exportNames() {
     writeJSON(BACKUP_KEY, { at: Date.now(), sig: M.namesSignature(st.teams) });
     render();
   };
-  if (navigator.canShare?.({ files: [file] })) {
+  // Téléphone et tablette : feuille de partage (« Enregistrer dans Fichiers »).
+  // Ordinateur : téléchargement direct, la feuille de partage du Mac ne propose pas d'enregistrer.
+  const touch = window.matchMedia?.('(pointer: coarse)').matches;
+  if (touch && navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file], title: 'Noms des joueurs HockeyMatch' });
       done();
@@ -790,7 +793,7 @@ async function exportNames() {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
   done();
-  toast('Fichier téléchargé');
+  toast('Fichier enregistré dans Téléchargements');
 }
 
 async function readNamesFile(f) {
@@ -807,7 +810,7 @@ async function readNamesFile(f) {
 
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 24;
+const APP_VERSION = 25;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }
