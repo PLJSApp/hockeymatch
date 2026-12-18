@@ -320,7 +320,7 @@ function lockBar() {
     </button>
     <div class="unlock-hint">Écran verrouillé · le chrono continue</div>`;
 }
-// Verrouiller : garder le doigt une seconde n'importe où sur l'écran du match (même sur un bouton, qui n'est
+// Verrouiller : garder le doigt deux secondes n'importe où sur l'écran du match (même sur un bouton, qui n'est
 // alors pas déclenché). Déverrouiller : une seconde sur le grand bouton du bas uniquement (anti-poche).
 const holdHint = document.createElement('div');
 holdHint.id = 'hold-hint';
@@ -355,7 +355,7 @@ document.addEventListener('pointerdown', (e) => {
     endHold();
     suppressClick = true; // le bouton sous le doigt n'est pas déclenché
     setLocked(!unlock);
-  }, 1000);
+  }, unlockBtn ? 1000 : 2000); // verrouiller : 2 s ; déverrouiller : 1 s
 }, true);
 document.addEventListener('pointermove', (e) => {
   if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 12) endHold(); // le doigt glisse : défilement, pas un appui long
@@ -384,36 +384,119 @@ function render() {
 // MARK: - Écran Matchs
 
 function homeView() {
-  const list = [...matches].sort((a, b) => b.createdAt - a.createdAt);
-  const rows = list.map((m) => {
-    const s = M.currentScore(m);
-    let status;
-    if (M.isMatchFinished(m)) status = 'Terminé';
-    else if (M.isNotStarted(m)) status = 'Non commencé';
-    else status = `${M.periodLabel(m)} ${clockText(m)}`;
-    const date = m.info?.date
-      ? `${Cal.dayLabel(m.info.date)}${m.info.time ? ' · ' + m.info.time : ''} · ${m.info.pool.replace(/ (Indoor|Outdoor)/, '')}`
-      : new Date(m.createdAt).toLocaleString('fr-BE', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-    return `
-      <div class="match-row">
-        <a href="#/match/${esc(m.id)}">
-          <span class="teams">${esc(m.teamA.name)} vs ${esc(m.teamB.name)}</span>
-          <span class="meta"><b class="num">${s.a} – ${s.b}</b> · <span class="num">${esc(status)}</span></span>
-          <span class="date">${esc(date)}</span>
-        </a>
-        <button class="del" data-action="ask-delete" data-id="${esc(m.id)}" aria-label="Supprimer le match">${ICON.trash}</button>
-      </div>`;
-  }).join('');
+  const today = isoDay(new Date());
+  const groups = { live: [], today: [], next: [], done: [] };
+  for (const m of matches) {
+    const day = matchDayIso(m);
+    const finished = M.isMatchFinished(m);
+    const started = M.hasStarted(m) && !finished;
+    if (started) groups.live.push(m); // commencé et pas terminé : reste dans En cours, quel que soit le jour
+    else if (finished || started || day < today) groups.done.push(m);
+    else if (day === today) groups.today.push(m);
+    else groups.next.push(m);
+  }
+  const asc = (a, b) => matchSortKey(a) - matchSortKey(b);
+  groups.live.sort(asc); groups.today.sort(asc); groups.next.sort(asc);
+  groups.done.sort((a, b) => matchSortKey(b) - matchSortKey(a));
+  const DONE_SHOWN = 10;
+  const doneList = ui.showAllDone ? groups.done : groups.done.slice(0, DONE_SHOWN);
+  const hidden = groups.done.length - doneList.length;
+  const edit = !!ui.homeEdit && matches.length > 0;
+
+  const section = (title, list, extra = '') => list.length
+    ? `<div class="section-title">${esc(title)}</div><div class="match-list">${list.map((m) => matchRow(m, edit)).join('')}</div>${extra}`
+    : '';
+  const todayLabel = `Aujourd'hui · ${new Date().toLocaleDateString('fr-BE', { weekday: 'long', day: 'numeric' })}`;
 
   return `
     <div class="topbar">
-      <div class="side"><button class="iconbtn" data-action="account" aria-label="Compte et synchronisation">${ICON.user}</button></div>
+      <div class="side">${edit ? '' : `<button class="iconbtn" data-action="account" aria-label="Compte et synchronisation">${ICON.user}</button>`}</div>
       <h1>Matchs</h1>
-      <div class="side right"><button class="iconbtn" data-action="new" aria-label="Nouveau match">${ICON.plus}</button></div>
+      <div class="side right">
+        ${matches.length ? `<button class="linkbtn ${edit ? 'bold' : ''}" data-action="home-edit">${edit ? 'OK' : 'Modifier'}</button>` : ''}
+        ${edit ? '' : `<button class="iconbtn" data-action="new" aria-label="Nouveau match">${ICON.plus}</button>`}
+      </div>
     </div>
     <div id="home-sync">${homeSyncNote()}</div>
-    ${list.length ? rows : '<div class="empty"><b>Aucun match</b>Appuie sur + pour créer un match.</div>'}
+    ${edit ? '<div class="hint" style="text-align:center">Touche la corbeille pour supprimer un match.</div>' : ''}
+    ${matches.length ? `
+      ${section('En cours', groups.live)}
+      ${section(todayLabel, groups.today)}
+      ${section('À venir', groups.next)}
+      ${section('Terminés', doneList, hidden > 0 ? `<button class="linkbtn more-done" data-action="show-all-done">Voir les ${hidden} plus anciens</button>` : '')}`
+      : '<div class="empty"><b>Aucun match</b>Appuie sur + pour créer un match.</div>'}
   `;
+}
+
+function isoDay(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/// Jour du match : celui du calendrier, sinon le jour de création.
+function matchDayIso(m) {
+  return m.info?.date || isoDay(new Date(m.createdAt));
+}
+
+function matchSortKey(m) {
+  if (m.info?.date) {
+    const t = Date.parse(`${m.info.date}T${m.info.time || '00:00'}`);
+    if (Number.isFinite(t)) return t;
+  }
+  return m.createdAt || 0;
+}
+
+function matchRow(m, edit) {
+  const s = M.currentScore(m);
+  const finished = M.isMatchFinished(m);
+  const started = M.hasStarted(m);
+  const today = isoDay(new Date());
+  const day = matchDayIso(m);
+  let right;
+  let status;
+  if (finished) { right = `${s.a} – ${s.b}`; status = '<span class="st">Terminé</span>'; }
+  else if (started) { right = `${s.a} – ${s.b}`; status = `<span class="st live" data-live="${esc(m.id)}">${liveStatusText(m)}</span>`; }
+  else if (day === today) { right = m.info?.time || ''; status = '<span class="st">À venir</span>'; }
+  else if (day > today) {
+    right = shortDay(day);
+    status = `<span class="st">${esc(m.info?.time || '')}</span>`;
+  } else { right = ''; status = '<span class="st">Non commencé</span>'; }
+  const pool = m.info?.pool ? m.info.pool.replace(/ (Indoor|Outdoor) - /, ' ').replace(/ - /g, ' · ') : `${M.formatOf(m).indoor ? 'Indoor' : 'Outdoor'} ${M.formatOf(m).label}`;
+  const venue = m.info?.venue ? Cal.shortVenue?.(m.info.venue) || '' : '';
+  const when = (finished || (started && day < today)) ? shortDay(day) : '';
+  const meta = [when, pool, venue].filter(Boolean).join(' · ');
+  const shared = m.share?.enabled && Sync.state.user ? '<span class="tag-shared">Partagé</span>' : '';
+  return `
+    <div class="match-row ${edit ? 'editing' : ''}">
+      <a href="#/match/${esc(m.id)}" ${edit ? 'tabindex="-1"' : ''}>
+        <span class="lis" aria-hidden="true"><i style="background:${Colors.teamColor(m, 'A')}"></i><i style="background:${Colors.teamColor(m, 'B')}"></i></span>
+        <span class="in">
+          <span class="t"><span class="teams">${esc(m.teamA.name)} – ${esc(m.teamB.name)}</span><b class="num">${esc(right)}</b></span>
+          <span class="m"><span class="meta">${esc(meta)}</span>${status}</span>
+          ${shared ? `<span>${shared}</span>` : ''}
+        </span>
+      </a>
+      ${edit ? `<button class="del" data-action="ask-delete" data-id="${esc(m.id)}" aria-label="Supprimer le match ${esc(m.teamA.name)} – ${esc(m.teamB.name)}">${ICON.trash}</button>` : ''}
+    </div>`;
+}
+
+function liveStatusText(m) {
+  return `● ${M.isOnBreak(m) ? M.breakLabel(m) : M.periodLabel(m) + ' ' + clockText(m)}`;
+}
+
+// Chrono des matchs en cours sur l'écran Matchs : mis à jour chaque seconde
+setInterval(() => {
+  if (ui.route.view !== 'home') return;
+  document.querySelectorAll('[data-live]').forEach((el) => {
+    const m = matches.find((x) => x.id === el.dataset.live);
+    if (m) el.textContent = liveStatusText(m);
+  });
+}, 1000);
+
+function shortDay(iso) {
+  const [y, mo, d] = iso.split('-').map(Number);
+  const dt = new Date(y, mo - 1, d);
+  const s = dt.toLocaleDateString('fr-BE', { weekday: 'short', day: 'numeric', month: dt.getFullYear() === new Date().getFullYear() ? 'short' : undefined, year: dt.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 /// Écran Matchs : bandeau quand il n'y a pas de compte, ligne discrète quand des matchs attendent d'être envoyés.
@@ -961,7 +1044,7 @@ async function readNamesFile(f) {
 
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 29;
+const APP_VERSION = 32;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }
@@ -1066,7 +1149,7 @@ function liveView(m) {
       <div class="side"><a class="iconbtn" href="#/" aria-label="Retour aux matchs">${ICON.back}</a></div>
       <span id="sync-pill" class="lv-status">${syncPill(m)}</span>
       <div class="side right">
-        <button class="iconbtn lock-btn ${ui.locked ? 'on' : ''}" type="button" data-action="lock-help" aria-label="${ui.locked ? 'Écran verrouillé' : 'Verrouiller : garder le doigt une seconde n\'importe où'}" aria-pressed="${!!ui.locked}">${ui.locked ? ICON.lockOn : ICON.lock}</button>
+        <button class="iconbtn lock-btn ${ui.locked ? 'on' : ''}" type="button" data-action="lock-help" aria-label="${ui.locked ? 'Écran verrouillé' : 'Verrouiller : garder le doigt deux secondes n\'importe où'}" aria-pressed="${!!ui.locked}">${ui.locked ? ICON.lockOn : ICON.lock}</button>
         <button class="iconbtn" data-action="edit-match" aria-label="Modifier le match (équipes, joueurs, noms)">${ICON.pencil}</button>
         <button class="iconbtn" data-action="share-match" aria-label="Partager le match">${ICON.share}</button>
       </div>
@@ -1855,6 +1938,8 @@ function renderSheet() {
 const actions = {
   // Liste
   'new': () => { ui.draft = M.newMatchDraft(); go('#/new'); },
+  'home-edit': () => { ui.homeEdit = !ui.homeEdit; render(); },
+  'show-all-done': () => { ui.showAllDone = true; render(); },
   'ask-delete': (d) => {
     ui.sheet = { kind: 'confirm', title: 'Supprimer ce match ?', confirmLabel: 'Supprimer', action: 'confirm-delete', id: d.id };
     renderSheet();
@@ -1899,6 +1984,7 @@ const actions = {
   },
   'confirm-delete': (d) => {
     matches = matches.filter((m) => m.id !== d.id);
+    if (!matches.length) ui.homeEdit = false;
     save();
     Sync.matchDeleted(d.id);
     ui.sheet = null;
@@ -2185,7 +2271,7 @@ const actions = {
   'second-card-dur': (d) => { ui.sheet.upDuration = Math.min(900, Math.max(120, ui.sheet.upDuration + Number(d.d))); renderSheet(); },
   'card-dur': (d) => { ui.sheet.duration = Math.min(900, Math.max(60, ui.sheet.duration + Number(d.d))); renderSheet(); },
   'lock-help': () => {
-    toast(ui.locked ? 'Maintiens le bouton du bas 1 seconde pour déverrouiller' : 'Garde le doigt 1 seconde n\'importe où pour verrouiller');
+    toast(ui.locked ? 'Maintiens le bouton du bas 1 seconde pour déverrouiller' : 'Garde le doigt 2 secondes n\'importe où pour verrouiller');
   },
   'card-pick': (d) => {
     const m = currentMatch();
