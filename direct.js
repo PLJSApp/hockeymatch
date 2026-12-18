@@ -42,7 +42,7 @@ function row(r) {
   const sc = M.currentScore(m);
   const pool = m.info?.pool ? m.info.pool.replace(/ (Indoor|Outdoor) - /, ' ').replace(/ - /g, ' · ') : '';
   return `
-    <a class="match-row" href="suivi.html?t=${encodeURIComponent(r.token)}">
+    <a class="match-row" href="suivi.html?t=${encodeURIComponent(r.token)}&from=club">
       <span class="lis" aria-hidden="true"><i style="background:${Colors.teamColor(m, 'A')}"></i><i style="background:${Colors.teamColor(m, 'B')}"></i></span>
       <span class="in">
         <span class="t"><span class="teams">${esc(m.teamA.name)} – ${esc(m.teamB.name)}</span><b class="num">${M.hasStarted(m) ? `${sc.a} – ${sc.b}` : ''}</b></span>

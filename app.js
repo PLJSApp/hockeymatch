@@ -1055,7 +1055,7 @@ async function readNamesFile(f) {
 
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 33;
+const APP_VERSION = 34;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }
@@ -1919,7 +1919,16 @@ function renderSheet() {
               <span>Afficher sur la page du club<small class="hint" style="display:block;font-weight:500">Visible par tous sur la page « En direct »</small></span><span class="switch ${sh.clubPage ? 'on' : ''}"></span>
             </button>
           </div>
-          ${sh.clubPage ? `<div class="panel"><span class="hint">Page « En direct » du club, à donner une fois aux parents :</span><span class="share-club-link">${esc(Sync.clubUrl())}</span><button class="btn outline block" data-action="share-club-copy">Copier le lien de la page</button></div>` : ''}
+          ${sh.clubPage ? `
+          <div class="panel" style="align-items:center;text-align:center">
+            <b>Page « En direct » du club</b>
+            <span class="hint">Les parents scannent une fois et l'ajoutent à leur écran d'accueil.</span>
+            <div class="qr" role="img" aria-label="QR code de la page En direct du club">${qrSvg(Sync.clubUrl())}</div>
+            <div class="row2" style="width:100%">
+              <button class="btn primary" data-action="share-club-copy">Copier le lien</button>
+              <button class="btn outline" data-action="share-club-send">Envoyer…</button>
+            </div>
+          </div>` : ''}
           <div class="hint" style="padding:0 4px">Les joueurs apparaissent uniquement par leur numéro. Le lien expire 24 h après la dernière action sur le match.</div>
           <div class="pill live" style="justify-content:center;padding:10px"><span class="dot"></span><span id="share-viewers">${viewersLabel()}</span></div>
           <button class="btn danger block" data-action="share-stop">Arrêter le partage</button>
@@ -2504,6 +2513,11 @@ const actions = {
     m.share.clubPage = !m.share.clubPage;
     commit(m);
     renderSheet();
+  },
+  'share-club-send': async () => {
+    if (navigator.share) {
+      try { await navigator.share({ title: 'Hockey en direct', text: 'Les matchs en direct du club', url: Sync.clubUrl() }); } catch { /* annulé */ }
+    } else actions['share-club-copy']();
   },
   'share-club-copy': async () => {
     try { await navigator.clipboard.writeText(Sync.clubUrl()); toast('Lien de la page copié'); } catch { toast('Copie impossible sur ce navigateur'); }
