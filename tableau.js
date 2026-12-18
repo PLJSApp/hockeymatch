@@ -97,6 +97,7 @@ function returning(m, now) {
   return m.events
     .filter((e) => M.isValidEvent(e) && (e.type === 'cardGreen' || e.type === 'cardYellow'))
     .filter((e) => {
+      if (M.isSuperseded(m, e)) return false;
       const over = played - (M.playedAtEvent(m, e) + M.cardDuration(m, e));
       return over >= 0 && over < RETURN_ALERT_SECONDS;
     });

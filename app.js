@@ -97,6 +97,8 @@ function toast(msg) {
 }
 
 const ICON = {
+  lock: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>',
+  lockOn: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
   cloud: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4.6 4.4 0 0 1 0-9 5 4.5 0 0 1 11 2h1a3.5 3.5 0 0 1 0 7h-1"/><path d="M9 15l3-3 3 3M12 12v9"/></svg>',
   pencil: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
   back: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
@@ -137,22 +139,22 @@ const Alerts = {
   periodEnd() {
     [0, 0.6, 1.2].forEach((t) => this.beep(880, t, 0.45));
     navigator.vibrate?.([400, 200, 400, 200, 400]);
-    toast('Fin de période');
+    showFlash(flashPeriodEnd());
   },
   breakSoon() {
     this.beep(990, 0, 0.3);
     navigator.vibrate?.([200]);
-    toast('Reprise dans 30 s');
+    showFlash(flashBreak(true));
   },
   breakEnd() {
     [0, 0.4, 0.8].forEach((t) => this.beep(1100, t, 0.3));
     navigator.vibrate?.([300, 150, 300]);
-    toast('Fin de la pause');
+    showFlash(flashBreak(false));
   },
-  cardEnd() {
+  cardEnd(ids = []) {
     [0, 0.25].forEach((t) => this.beep(1320, t, 0.15));
     navigator.vibrate?.([150, 100, 150]);
-    toast('Fin de suspension');
+    showFlash(flashCardEnd(ids));
   },
 };
 
@@ -216,6 +218,127 @@ window.addEventListener('hashchange', onRoute);
 
 // MARK: - Rendu principal
 
+// MARK: - Alerte flash plein écran (fin de période, de suspension, de pause)
+
+const flashEl = document.createElement('div');
+flashEl.id = 'flash';
+flashEl.hidden = true;
+flashEl.setAttribute('role', 'alert');
+document.body.appendChild(flashEl);
+let flashTimer = null;
+function hideFlash() {
+  flashEl.hidden = true;
+  flashEl.className = '';
+  clearTimeout(flashTimer);
+}
+// Le tap qui ferme le flash n'enregistre rien en dessous
+flashEl.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); hideFlash(); });
+flashEl.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
+
+function showFlash(f) {
+  if (!f || document.visibilityState !== 'visible') { if (f) toast(f.title.replace(/\n/g, ' ')); return; }
+  flashEl.innerHTML = `
+    ${f.top ? `<span class="fl-sub">${esc(f.top)}</span>` : ''}
+    <span class="fl-big">${esc(f.title).replace(/\n/g, '<br>')}</span>
+    ${f.sub ? `<span class="fl-sub fl-note">${esc(f.sub)}</span>` : ''}
+    <span class="fl-tap">Toucher pour fermer</span>`;
+  flashEl.className = 'flash-' + f.kind;
+  flashEl.hidden = false;
+  void flashEl.offsetWidth; // relance l'animation si un flash est déjà affiché
+  flashEl.classList.add('run');
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(hideFlash, 3000);
+}
+
+function scoreLine(m) {
+  const sc = M.currentScore(m);
+  return `${m.teamA.name} ${sc.a} – ${sc.b} ${m.teamB.name}`;
+}
+
+function flashPeriodEnd() {
+  const m = currentMatch();
+  if (!m) return null;
+  if (M.isLastPeriod(m)) return { kind: 'period', top: scoreLine(m), title: 'FIN DU\nMATCH' };
+  const brk = M.isOnBreak(m) ? M.breakSecondsAfter(m, m.breakAfter ?? m.clockPeriodIndex) : 0;
+  const pause = brk ? `${M.breakLabel(m)} ${brk % 60 === 0 ? brk / 60 + ' min' : M.formatMMSS(brk)}` : '';
+  return { kind: 'period', top: scoreLine(m), title: `FIN\nDE ${M.periodLabel(m)}`, sub: pause };
+}
+
+function flashBreak(soon) {
+  const m = currentMatch();
+  if (!m) return null;
+  return {
+    kind: 'break',
+    top: M.breakLabel(m),
+    title: soon ? 'REPRISE\nDANS 30 s' : 'REPRISE',
+    sub: soon ? `${M.nextPeriodLabel(m)} dans 30 secondes` : `Démarrer ${M.nextPeriodLabel(m)}`,
+  };
+}
+
+function flashCardEnd(ids) {
+  const m = currentMatch();
+  if (!m) return null;
+  const evs = m.events.filter((e) => ids.includes(e.id));
+  if (!evs.length) return null;
+  const nums = evs.map((e) => M.playerNumberLabel(m, e.teamId, e.playerId) || 'BANC');
+  const teams = [...new Set(evs.map((e) => M.teamName(m, e.teamId)))];
+  const kinds = [...new Set(evs.map((e) => (e.type === 'cardGreen' ? 'vert' : 'jaune')))];
+  return {
+    kind: 'card',
+    top: teams.join(' · '),
+    title: `${nums.join(' ET ')}\n${nums.length > 1 ? 'PEUVENT' : 'PEUT'} RENTRER`,
+    sub: `Fin du carton ${kinds.join(' et ')}`,
+  };
+}
+
+function recordCard(m, team, type, playerId, duration) {
+  M.addEvent(m, type, { teamId: team.id, playerId, durationSeconds: duration });
+  // Carton remplacé (2e vert → jaune, 2e jaune → rouge) : pas d'alerte « peut rentrer » pour l'ancien
+  for (const id of M.finishedTimedCardIds(m)) ui.alertedCards?.add(id);
+  commit(m);
+  const who = M.playerNumberLabel(m, team.id, playerId);
+  toast(`${M.eventTitle({ type })}${who ? ' ' + who : ''} · ${Colors.clubOf(team.name) || team.name}`);
+  ui.sheet = null;
+  renderSheet();
+  tick();
+}
+
+// MARK: - Verrou anti-poche
+
+const LOCK_ALLOWED = new Set(['lock']); // seules actions possibles écran verrouillé (le déverrouillage se fait par appui long)
+let unlockTimer = null;
+function setLocked(on) {
+  ui.locked = on;
+  if (on) { ui.sheet = null; renderSheet(); }
+  render();
+  toast(on ? 'Écran verrouillé' : 'Écran déverrouillé');
+}
+function lockBar() {
+  return `
+    <button class="unlock-btn" type="button" aria-label="Maintenir une seconde pour déverrouiller">
+      <svg width="30" height="30" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15" fill="none" stroke="#3A5378" stroke-width="4"/><circle class="ring" cx="18" cy="18" r="15" fill="none" stroke="#FDBA74" stroke-width="4" stroke-dasharray="94.25" stroke-dashoffset="94.25" transform="rotate(-90 18 18)"/></svg>
+      <span>Maintenir pour déverrouiller</span>
+    </button>
+    <div class="unlock-hint">Écran verrouillé · le chrono continue</div>`;
+}
+function stopUnlock(btn) {
+  clearTimeout(unlockTimer);
+  unlockTimer = null;
+  btn?.classList.remove('holding');
+}
+document.addEventListener('pointerdown', (e) => {
+  const btn = e.target.closest?.('.unlock-btn');
+  if (!btn) return;
+  e.preventDefault();
+  btn.classList.add('holding');
+  clearTimeout(unlockTimer);
+  unlockTimer = setTimeout(() => { stopUnlock(btn); setLocked(false); }, 1000);
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => document.addEventListener(t, (e) => {
+  if (unlockTimer && (t !== 'pointerleave' || e.target.closest?.('.unlock-btn'))) stopUnlock(document.querySelector('.unlock-btn'));
+}, true));
+document.addEventListener('contextmenu', (e) => { if (e.target.closest?.('.unlock-btn')) e.preventDefault(); });
+
 function render() {
   if (ui.route.view === 'home') app.innerHTML = homeView();
   else if (ui.route.view === 'new') app.innerHTML = newMatchView();
@@ -227,6 +350,7 @@ function render() {
     ui.lastInfoB = '';
     if (m) updateLiveDynamic(m, Date.now());
   }
+  app.classList.toggle('locked', ui.route.view === 'live' && !!ui.locked);
   renderSheet();
 }
 
@@ -810,7 +934,7 @@ async function readNamesFile(f) {
 
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 25;
+const APP_VERSION = 28;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }
@@ -915,6 +1039,7 @@ function liveView(m) {
       <div class="side"><a class="iconbtn" href="#/" aria-label="Retour aux matchs">${ICON.back}</a></div>
       <span id="sync-pill" class="lv-status">${syncPill(m)}</span>
       <div class="side right">
+        <button class="iconbtn lock-btn ${ui.locked ? 'on' : ''}" data-action="lock" aria-label="${ui.locked ? 'Écran verrouillé' : 'Verrouiller l\'écran (anti-poche)'}" aria-pressed="${!!ui.locked}">${ui.locked ? ICON.lockOn : ICON.lock}</button>
         <button class="iconbtn" data-action="edit-match" aria-label="Modifier le match (équipes, joueurs, noms)">${ICON.pencil}</button>
         <button class="iconbtn" data-action="share-match" aria-label="Partager le match">${ICON.share}</button>
       </div>
@@ -950,6 +1075,7 @@ function liveView(m) {
       <button data-action="report">Rapport</button>
       <button class="danger" data-action="undo-ask">Annuler le dernier</button>
     </div>
+    ${ui.locked ? lockBar() : ''}
   `;
 }
 
@@ -1084,12 +1210,14 @@ function tick() {
   }
 
   // Fin de suspension (vert / jaune)
+  const ended = [];
   for (const id of M.finishedTimedCardIds(m, now)) {
     if (!ui.alertedCards.has(id)) {
       ui.alertedCards.add(id);
-      Alerts.cardEnd();
+      ended.push(id);
     }
   }
+  if (ended.length) Alerts.cardEnd(ended);
 
   updateLiveDynamic(m, now);
 }
@@ -1452,6 +1580,34 @@ function renderSheet() {
         <button class="btn danger block" style="height:48px" data-action="confirm-delete-account">Supprimer mon compte</button>
         <button class="btn block" data-action="close-sheet">Annuler</button>`;
       break;
+
+    case 'second-card': {
+      const team = s.team === 'A' ? m.teamA : m.teamB;
+      const num = M.playerNumberLabel(m, team.id, s.playerId);
+      const green = s.type === 'cardGreen';
+      const when = `${M.periodLabelFromIndex(m, s.prev.periodIndex ?? 0)} à ${M.formatMMSS(s.prev.secondsIntoPeriod ?? 0)}`;
+      body = green ? `
+        <h2 style="padding-top:12px"><span class="sc-card y"></span>Jaune pour ${esc(num)}</h2>
+        <span class="hint">${esc(team.name)} · deuxième vert (le premier en ${when})</span>
+        <div class="rule-note">Règle RBHA : un deuxième vert = un jaune. Durée au choix, 2 minutes minimum.</div>
+        <div class="panel stepper">
+          <span class="val">Durée du jaune : <b class="num">${M.formatMMSS(s.upDuration)}</b></span>
+          <span class="ctrl">
+            <button data-action="second-card-dur" data-d="-30" aria-label="Moins 30 secondes" ${s.upDuration <= 120 ? 'disabled' : ''}>−</button>
+            <button data-action="second-card-dur" data-d="30" aria-label="Plus 30 secondes">+</button>
+          </span>
+        </div>
+        <button class="btn block sc-up y" style="height:50px" data-action="second-card-go" data-v="upgrade">Donner le jaune</button>
+        <button class="linkbtn sc-same" data-action="second-card-go" data-v="same">Vert quand même</button>
+        <button class="btn block" data-action="close-sheet">Annuler</button>` : `
+        <h2 style="padding-top:12px"><span class="sc-card r"></span>Rouge pour ${esc(num)}</h2>
+        <span class="hint">${esc(team.name)} · deuxième jaune (le premier en ${when})</span>
+        <div class="rule-note">Règle RBHA : un deuxième jaune = rouge, le joueur est exclu et quitte les installations.</div>
+        <button class="btn block sc-up r" style="height:50px" data-action="second-card-go" data-v="upgrade">Donner le rouge</button>
+        <button class="linkbtn sc-same" data-action="second-card-go" data-v="same">Jaune quand même (exception : jaune capitaine + jaune personnel)</button>
+        <button class="btn block" data-action="close-sheet">Annuler</button>`;
+      break;
+    }
 
     case 'names-import':
       body = namesImportSheet(s);
@@ -1999,23 +2155,36 @@ const actions = {
   },
   'card-team': (d) => { ui.sheet.team = d.team; ui.sheet.playerId = null; renderSheet(); },
   'card-type': (d) => { ui.sheet.type = d.v; renderSheet(); },
+  'second-card-dur': (d) => { ui.sheet.upDuration = Math.min(900, Math.max(120, ui.sheet.upDuration + Number(d.d))); renderSheet(); },
   'card-dur': (d) => { ui.sheet.duration = Math.min(900, Math.max(60, ui.sheet.duration + Number(d.d))); renderSheet(); },
+  'lock': () => {
+    if (ui.locked) { toast('Maintiens le bouton en bas pour déverrouiller'); return; }
+    setLocked(true);
+  },
   'card-pick': (d) => {
     const m = currentMatch();
     const sh = ui.sheet;
     if (!sh?.team) return;
     const team = sh.team === 'A' ? m.teamA : m.teamB;
-    M.addEvent(m, sh.type, {
-      teamId: team.id,
-      playerId: d.id || null,
-      durationSeconds: sh.type === 'cardYellow' ? sh.duration : null,
-    });
-    commit(m);
-    const who = M.playerNumberLabel(m, team.id, d.id || null);
-    toast(`${M.eventTitle({ type: sh.type })}${who ? ' ' + who : ''} · ${Colors.clubOf(team.name) || team.name}`);
-    ui.sheet = null;
-    renderSheet();
-    tick();
+    const playerId = d.id || null;
+    // Règle RBHA : 2e vert = jaune, 2e jaune = rouge (sauf jaune capitaine + jaune personnel)
+    const prev = M.previousSameCard(m, team.id, playerId, sh.type);
+    if (prev) {
+      ui.sheet = { kind: 'second-card', team: sh.team, type: sh.type, playerId, duration: sh.duration, prev, upDuration: 120 };
+      renderSheet();
+      return;
+    }
+    recordCard(m, team, sh.type, playerId, sh.type === 'cardYellow' ? sh.duration : null);
+  },
+  'second-card-go': (d) => {
+    const m = currentMatch();
+    const s = ui.sheet;
+    if (!s || s.kind !== 'second-card') return;
+    const team = s.team === 'A' ? m.teamA : m.teamB;
+    let type = s.type;
+    if (d.v === 'upgrade') type = s.type === 'cardGreen' ? 'cardYellow' : 'cardRed';
+    const duration = type === 'cardYellow' ? (s.type === 'cardYellow' ? s.duration : s.upDuration) : null;
+    recordCard(m, team, type, s.playerId, duration);
   },
 
   // Annulation
@@ -2292,6 +2461,10 @@ document.addEventListener('click', (e) => {
   // Après un appui long, iOS envoie parfois un "click" sur le fond de la feuille qui vient de s'ouvrir
   if (el.classList.contains('backdrop') && Date.now() - (ui.sheetOpenedAt || 0) < 500) return;
   const fn = actions[el.dataset.action];
+  if (ui.locked && ui.route.view === 'live' && !LOCK_ALLOWED.has(el.dataset.action)) {
+    e.preventDefault();
+    return;
+  }
   if (fn) {
     e.preventDefault();
     fn(el.dataset, el);

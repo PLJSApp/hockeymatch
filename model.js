@@ -756,6 +756,7 @@ export function activeSuspensions(m, now = Date.now()) {
   for (const e of m.events) {
     if (!isValidEvent(e)) continue;
     if (e.type === 'cardGreen' || e.type === 'cardYellow') {
+      if (isSuperseded(m, e)) continue;
       const remaining = playedAtEvent(m, e) + cardDuration(m, e) - nowPlayed;
       if (remaining > 0) result.push({ id: e.id, teamId: e.teamId, playerId: e.playerId, type: e.type, remainingSeconds: remaining });
     } else if (e.type === 'cardRed') {
@@ -765,12 +766,29 @@ export function activeSuspensions(m, now = Date.now()) {
   return result.sort((x, y) => (x.remainingSeconds ?? Infinity) - (y.remainingSeconds ?? Infinity));
 }
 
+const CARD_LEVEL = { cardGreen: 1, cardYellow: 2, cardRed: 3 };
+
+/// Un vert ou un jaune est remplacé par un carton plus sévère donné ensuite au même joueur
+/// (2e vert transformé en jaune, 2e jaune en rouge) : sa suspension s'arrête, seule la nouvelle compte.
+export function isSuperseded(m, e) {
+  if (!e.playerId || !CARD_LEVEL[e.type]) return false;
+  const at = playedAtEvent(m, e);
+  return m.events.some((x) => x !== e && isValidEvent(x) && x.teamId === e.teamId && x.playerId === e.playerId
+    && (CARD_LEVEL[x.type] || 0) > CARD_LEVEL[e.type] && playedAtEvent(m, x) >= at);
+}
+
+/// Carton déjà reçu par ce joueur, du même type, dans ce match (vert ou jaune ; jamais pour « sans joueur »).
+export function previousSameCard(m, teamId, playerId, type) {
+  if (!playerId || (type !== 'cardGreen' && type !== 'cardYellow')) return null;
+  return m.events.find((e) => isValidEvent(e) && e.type === type && e.teamId === teamId && e.playerId === playerId) || null;
+}
+
 /// Cartons verts/jaunes déjà terminés (pour ne pas re-sonner à la réouverture d'un match).
 export function finishedTimedCardIds(m, now = Date.now()) {
   const nowPlayed = playedSeconds(m, now);
   return m.events
     .filter((e) => isValidEvent(e) && (e.type === 'cardGreen' || e.type === 'cardYellow'))
-    .filter((e) => nowPlayed >= playedAtEvent(m, e) + cardDuration(m, e))
+    .filter((e) => isSuperseded(m, e) || nowPlayed >= playedAtEvent(m, e) + cardDuration(m, e))
     .map((e) => e.id);
 }
 
