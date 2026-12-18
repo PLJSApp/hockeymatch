@@ -671,3 +671,9 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 .btn.sc-up.r { background: #DC2626; color: #fff; border: 0; font-weight: 800; }
 .sc-card.r { background: #DC2626; }
 .linkbtn.sc-same { display: block; width: 100%; text-align: center; font-size: 13px; font-weight: 500; color: var(--text-2, #5b6770); padding: 6px 8px; min-height: 0; }
+#app:has(.lv-clock), #app:has(.lv-break) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#hold-hint { position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 60; background: #0B1F3A; color: #fff; border-radius: 999px; padding: 8px 16px 10px; font-size: 14px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 150px; pointer-events: none; }
+#hold-hint[hidden] { display: none; }
+#hold-hint i { display: block; width: 100%; height: 4px; border-radius: 2px; background: #3A5378; position: relative; overflow: hidden; }
+#hold-hint i::after { content: ''; position: absolute; inset: 0; background: #FDBA74; transform: scaleX(0); transform-origin: left; }
+#hold-hint.run i::after { transform: scaleX(1); transition: transform 0.75s linear; }

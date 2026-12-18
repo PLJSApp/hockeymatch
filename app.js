@@ -305,8 +305,7 @@ function recordCard(m, team, type, playerId, duration) {
 
 // MARK: - Verrou anti-poche
 
-const LOCK_ALLOWED = new Set(['lock']); // seules actions possibles écran verrouillé (le déverrouillage se fait par appui long)
-let unlockTimer = null;
+const LOCK_ALLOWED = new Set(['lock-help']); // seule action possible écran verrouillé (le déverrouillage se fait par appui long)
 function setLocked(on) {
   ui.locked = on;
   if (on) { ui.sheet = null; renderSheet(); }
@@ -321,23 +320,51 @@ function lockBar() {
     </button>
     <div class="unlock-hint">Écran verrouillé · le chrono continue</div>`;
 }
-function stopUnlock(btn) {
-  clearTimeout(unlockTimer);
-  unlockTimer = null;
-  btn?.classList.remove('holding');
+// Verrouiller : garder le doigt une seconde n'importe où sur l'écran du match (même sur un bouton, qui n'est
+// alors pas déclenché). Déverrouiller : une seconde sur le grand bouton du bas uniquement (anti-poche).
+const holdHint = document.createElement('div');
+holdHint.id = 'hold-hint';
+holdHint.hidden = true;
+holdHint.innerHTML = '<span>Verrouillage…</span><i></i>';
+document.body.appendChild(holdHint);
+let hold = null; // { x, y, unlock, btn, shown }
+let suppressClick = false; // le clic qui suit l'appui long (doigt levé) ne déclenche rien
+function endHold() {
+  if (!hold) return;
+  clearTimeout(hold.timer);
+  clearTimeout(hold.showTimer);
+  hold.btn?.classList.remove('holding');
+  holdHint.hidden = true;
+  holdHint.classList.remove('run');
+  hold = null;
 }
 document.addEventListener('pointerdown', (e) => {
-  const btn = e.target.closest?.('.unlock-btn');
-  if (!btn) return;
-  e.preventDefault();
-  btn.classList.add('holding');
-  clearTimeout(unlockTimer);
-  unlockTimer = setTimeout(() => { stopUnlock(btn); setLocked(false); }, 1000);
-});
-['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => document.addEventListener(t, (e) => {
-  if (unlockTimer && (t !== 'pointerleave' || e.target.closest?.('.unlock-btn'))) stopUnlock(document.querySelector('.unlock-btn'));
-}, true));
-document.addEventListener('contextmenu', (e) => { if (e.target.closest?.('.unlock-btn')) e.preventDefault(); });
+  suppressClick = false;
+  if (ui.route.view !== 'live' || !currentMatch()) return;
+  if (e.target.closest?.('#flash, #sheet')) return;
+  const unlockBtn = e.target.closest?.('.unlock-btn');
+  if (ui.locked && !unlockBtn) return;
+  if (!ui.locked && ui.sheet) return;
+  endHold();
+  if (unlockBtn) e.preventDefault();
+  hold = { x: e.clientX, y: e.clientY, unlock: !!unlockBtn, btn: unlockBtn || null };
+  if (unlockBtn) unlockBtn.classList.add('holding');
+  else hold.showTimer = setTimeout(() => { holdHint.hidden = false; void holdHint.offsetWidth; holdHint.classList.add('run'); }, 250);
+  hold.timer = setTimeout(() => {
+    const unlock = hold?.unlock;
+    endHold();
+    suppressClick = true; // le bouton sous le doigt n'est pas déclenché
+    setLocked(!unlock);
+  }, 1000);
+}, true);
+document.addEventListener('pointermove', (e) => {
+  if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 12) endHold(); // le doigt glisse : défilement, pas un appui long
+}, true);
+['pointerup', 'pointercancel'].forEach((t) => document.addEventListener(t, endHold, true));
+document.addEventListener('click', (e) => {
+  if (suppressClick) { suppressClick = false; e.preventDefault(); e.stopPropagation(); }
+}, true);
+document.addEventListener('contextmenu', (e) => { if (ui.route.view === 'live') e.preventDefault(); });
 
 function render() {
   if (ui.route.view === 'home') app.innerHTML = homeView();
@@ -934,7 +961,7 @@ async function readNamesFile(f) {
 
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 28;
+const APP_VERSION = 29;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }
@@ -1039,7 +1066,7 @@ function liveView(m) {
       <div class="side"><a class="iconbtn" href="#/" aria-label="Retour aux matchs">${ICON.back}</a></div>
       <span id="sync-pill" class="lv-status">${syncPill(m)}</span>
       <div class="side right">
-        <button class="iconbtn lock-btn ${ui.locked ? 'on' : ''}" data-action="lock" aria-label="${ui.locked ? 'Écran verrouillé' : 'Verrouiller l\'écran (anti-poche)'}" aria-pressed="${!!ui.locked}">${ui.locked ? ICON.lockOn : ICON.lock}</button>
+        <button class="iconbtn lock-btn ${ui.locked ? 'on' : ''}" type="button" data-action="lock-help" aria-label="${ui.locked ? 'Écran verrouillé' : 'Verrouiller : garder le doigt une seconde n\'importe où'}" aria-pressed="${!!ui.locked}">${ui.locked ? ICON.lockOn : ICON.lock}</button>
         <button class="iconbtn" data-action="edit-match" aria-label="Modifier le match (équipes, joueurs, noms)">${ICON.pencil}</button>
         <button class="iconbtn" data-action="share-match" aria-label="Partager le match">${ICON.share}</button>
       </div>
@@ -2157,9 +2184,8 @@ const actions = {
   'card-type': (d) => { ui.sheet.type = d.v; renderSheet(); },
   'second-card-dur': (d) => { ui.sheet.upDuration = Math.min(900, Math.max(120, ui.sheet.upDuration + Number(d.d))); renderSheet(); },
   'card-dur': (d) => { ui.sheet.duration = Math.min(900, Math.max(60, ui.sheet.duration + Number(d.d))); renderSheet(); },
-  'lock': () => {
-    if (ui.locked) { toast('Maintiens le bouton en bas pour déverrouiller'); return; }
-    setLocked(true);
+  'lock-help': () => {
+    toast(ui.locked ? 'Maintiens le bouton du bas 1 seconde pour déverrouiller' : 'Garde le doigt 1 seconde n\'importe où pour verrouiller');
   },
   'card-pick': (d) => {
     const m = currentMatch();
