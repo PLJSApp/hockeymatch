@@ -61,6 +61,9 @@ export function appBaseUrl() {
 export function shareUrl(token) {
   return `${appBaseUrl()}suivi.html?t=${encodeURIComponent(token)}`;
 }
+export function clubUrl() {
+  return `${appBaseUrl()}direct.html`;
+}
 export function boardUrl(token) {
   return `${appBaseUrl()}tableau.html?t=${encodeURIComponent(token)}`;
 }
@@ -237,14 +240,17 @@ async function pushShare(m) {
   const snapshot = m.share.enabled
     ? M.publicSnapshot(m, { pcEnd: hooks.getPcEnd(m.id), countdown: hooks.getCountdown() })
     : null;
-  const { error } = await sb.from('shares').upsert({
+  const row = {
     token: m.share.token,
     match_id: m.id,
     enabled: !!m.share.enabled,
     snapshot,
     expires_at: new Date(Date.now() + SHARE_TTL_MS).toISOString(),
     updated_at: new Date().toISOString(),
-  });
+  };
+  // Page « En direct » du club : envoyé seulement si l'arbitre a touché l'option (colonne ajoutée le 18/12/2026)
+  if (m.share.clubPage !== undefined) row.club_page = !!m.share.clubPage;
+  const { error } = await sb.from('shares').upsert(row);
   if (error) throw error;
 }
 

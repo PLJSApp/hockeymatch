@@ -5,7 +5,6 @@
 
 const SNAPSHOT_URL = 'https://raw.githubusercontent.com/pierresmons/pronos-hockey/main/data/hockey-snapshot.json';
 const CACHE_MS = 5 * 60 * 1000;
-const DAYS_AHEAD = 7;
 
 let cache = null;
 
@@ -29,15 +28,14 @@ function extract(s) {
   const pools = s.pools || [];
   const teams = s.teams || [];
   const logos = s.logoUrls || {};
-  const from = localDay(0);
-  const to = localDay(DAYS_AHEAD);
+  const from = localDay(0); // toute la suite de la saison, à partir d'aujourd'hui
   const out = [];
 
   for (const m of s.matches || []) {
     const pool = pools[m[0]];
     if (!pool || !/^\d+$/.test(String(pool[0]))) continue; // uniquement les poules hockey.be (pas EHL, Pro League…)
     const date = m[1];
-    if (!date || date < from || date > to) continue;
+    if (!date || date < from) continue;
     const poolName = pool[1] || '';
     const a = teams[m[3]];
     const b = teams[m[4]];
@@ -58,6 +56,29 @@ function extract(s) {
   }
   out.sort((x, y) => (x.date + x.time).localeCompare(y.date + y.time) || x.a.localeCompare(y.a));
   return out;
+}
+
+/// Lundi de la semaine d'une date AAAA-MM-JJ (semaines du lundi au dimanche).
+export function weekOf(iso) {
+  const [y, mo, d] = iso.split('-').map(Number);
+  const dt = new Date(y, mo - 1, d);
+  dt.setDate(dt.getDate() - ((dt.getDay() + 6) % 7));
+  return dt.toLocaleDateString('sv-SE');
+}
+
+/// Libellé d'une semaine : « Cette semaine », « Sem. prochaine », sinon « 4 – 10 janv. ».
+export function weekLabel(monday) {
+  const thisWeek = weekOf(localDay(0));
+  if (monday === thisWeek) return 'Cette semaine';
+  const [y, mo, d] = monday.split('-').map(Number);
+  const start = new Date(y, mo - 1, d);
+  const next = new Date(start); next.setDate(start.getDate() - 7);
+  if (next.toLocaleDateString('sv-SE') === thisWeek) return 'Sem. prochaine';
+  const end = new Date(start); end.setDate(start.getDate() + 6);
+  const month = (dt) => dt.toLocaleDateString('fr-BE', { month: 'short' });
+  return start.getMonth() === end.getMonth()
+    ? `${start.getDate()} – ${end.getDate()} ${month(end)}`
+    : `${start.getDate()} ${month(start)} – ${end.getDate()} ${month(end)}`;
 }
 
 /// "Old Club U19B-1" -> logo de l'équipe, sinon du club "Old Club".

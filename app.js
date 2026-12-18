@@ -809,9 +809,11 @@ async function loadCalendarSheet(force) {
     ui.sheet.items = cal.matches;
     ui.sheet.generated = cal.generated;
     if (ui.sheet.indoor == null) {
-      // Saison en cours : celle qui a le plus de matchs dans les 7 jours
-      const indoorCount = cal.matches.filter((m) => m.indoor).length;
-      ui.sheet.indoor = indoorCount >= cal.matches.length - indoorCount;
+      // Saison en cours : celle qui a le plus de matchs dans les 7 prochains jours
+      const soon = new Date(Date.now() + 7 * 86400000).toLocaleDateString('sv-SE');
+      const near = cal.matches.filter((m) => m.date <= soon);
+      const indoorCount = near.filter((m) => m.indoor).length;
+      ui.sheet.indoor = indoorCount >= near.length - indoorCount;
     }
   } catch (err) {
     if (ui.sheet?.kind !== 'calendar') return;
@@ -834,7 +836,13 @@ function calendarSheetBody(s) {
   const season = s.items.filter((m) => m.indoor === s.indoor);
   const cats = Cal.categoriesIn(season);
   if (s.cat !== 'Tous' && !cats.includes(s.cat)) s.cat = 'Tous';
-  const visible = s.cat === 'Tous' ? season : season.filter((m) => m.category === s.cat);
+  const byCat = s.cat === 'Tous' ? season : season.filter((m) => m.category === s.cat);
+  // Semaines : celle-ci et la suivante toujours proposées, puis celles qui ont des matchs
+  const thisWeek = Cal.weekOf(new Date().toLocaleDateString('sv-SE'));
+  const nextWeek = Cal.weekOf(new Date(Date.now() + 7 * 86400000).toLocaleDateString('sv-SE'));
+  const weeks = [...new Set([thisWeek, nextWeek, ...byCat.map((m) => Cal.weekOf(m.date))])].sort();
+  if (!s.week || !weeks.includes(s.week)) s.week = thisWeek;
+  const visible = byCat.filter((m) => Cal.weekOf(m.date) === s.week);
   s.visible = visible;
 
   let lastDay = '';
@@ -858,11 +866,14 @@ function calendarSheetBody(s) {
       <button data-action="cal-indoor" data-v="0" class="${s.indoor ? '' : 'on'}">Outdoor</button>
       <button data-action="cal-indoor" data-v="1" class="${s.indoor ? 'on' : ''}">Indoor</button>
     </div>
+    <div class="fchips weeks" id="cal-weeks">
+      ${weeks.map((w) => `<button class="fchip ${s.week === w ? 'on' : ''}" data-action="cal-week" data-v="${w}">${esc(Cal.weekLabel(w))}</button>`).join('')}
+    </div>
     <div class="fchips">
       ${['Tous', ...cats].map((c) => `<button class="fchip ${s.cat === c ? 'on' : ''}" data-action="cal-cat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}
     </div>
-    <div class="cal-list">${rows || '<div class="empty" style="padding:30px 0">Aucun match dans les 7 prochains jours</div>'}</div>
-    <div class="hint" style="text-align:center">Calendrier hockey.be, 7 prochains jours${updated ? ` · mis à jour ${esc(updated)}` : ''}</div>`;
+    <div class="cal-list">${rows || `<div class="empty" style="padding:30px 0">Aucun match ${s.week === thisWeek ? 'cette semaine' : 'cette semaine-là'}${s.cat !== 'Tous' ? ' pour ' + esc(s.cat) : ''}</div>`}</div>
+    <div class="hint" style="text-align:center">Calendrier hockey.be, toute la saison${updated ? ` · mis à jour ${esc(updated)}` : ''}</div>`;
 }
 
 // MARK: - Écran Compte
@@ -1044,7 +1055,7 @@ async function readNamesFile(f) {
 
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 32;
+const APP_VERSION = 33;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }
@@ -1904,7 +1915,11 @@ function renderSheet() {
           <div class="panel" style="padding:0;gap:0">
             ${check('showCards', 'Cartons et suspensions')}
             ${check('showPC', 'Penalty corners et strokes')}
+            <button class="toggle-row" data-action="share-club" role="switch" aria-checked="${!!sh.clubPage}">
+              <span>Afficher sur la page du club<small class="hint" style="display:block;font-weight:500">Visible par tous sur la page « En direct »</small></span><span class="switch ${sh.clubPage ? 'on' : ''}"></span>
+            </button>
           </div>
+          ${sh.clubPage ? `<div class="panel"><span class="hint">Page « En direct » du club, à donner une fois aux parents :</span><span class="share-club-link">${esc(Sync.clubUrl())}</span><button class="btn outline block" data-action="share-club-copy">Copier le lien de la page</button></div>` : ''}
           <div class="hint" style="padding:0 4px">Les joueurs apparaissent uniquement par leur numéro. Le lien expire 24 h après la dernière action sur le match.</div>
           <div class="pill live" style="justify-content:center;padding:10px"><span class="dot"></span><span id="share-viewers">${viewersLabel()}</span></div>
           <button class="btn danger block" data-action="share-stop">Arrêter le partage</button>
@@ -2039,6 +2054,13 @@ const actions = {
   'cal-retry': () => { ui.sheet.loading = true; ui.sheet.error = null; renderSheet(); loadCalendarSheet(true); },
   'cal-indoor': (d) => { ui.sheet.indoor = d.v === '1'; ui.sheet.cat = 'Tous'; saveCalFilter(); renderSheet(); },
   'cal-cat': (d) => { ui.sheet.cat = d.v; saveCalFilter(); renderSheet(); },
+  'cal-week': (d) => {
+    ui.sheet.week = d.v;
+    const x = document.getElementById('cal-weeks')?.scrollLeft;
+    renderSheet();
+    const w = document.getElementById('cal-weeks');
+    if (w && x != null) w.scrollLeft = x;
+  },
   'cal-pick': (d) => {
     const it = ui.sheet.visible[Number(d.i)];
     if (!it) return;
@@ -2476,6 +2498,15 @@ const actions = {
   'share-target': (d) => {
     ui.shareTarget = d.v;
     renderSheet();
+  },
+  'share-club': () => {
+    const m = currentMatch();
+    m.share.clubPage = !m.share.clubPage;
+    commit(m);
+    renderSheet();
+  },
+  'share-club-copy': async () => {
+    try { await navigator.clipboard.writeText(Sync.clubUrl()); toast('Lien de la page copié'); } catch { toast('Copie impossible sur ce navigateur'); }
   },
   'share-toggle': (d) => {
     const m = currentMatch();

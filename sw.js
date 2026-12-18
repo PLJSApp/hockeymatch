@@ -5,7 +5,7 @@
 // Pense à changer CACHE à chaque mise en ligne d'une nouvelle version,
 // et APP_VERSION dans app.js avec le même numéro (il s'affiche en bas de l'écran Compte).
 
-const CACHE = 'hmm-v32';
+const CACHE = 'hmm-v33';
 const ASSETS = [
   './',
   './index.html',
@@ -21,6 +21,8 @@ const ASSETS = [
   './vendor/fonts/oswald-latin-700-normal.woff2',
   './config.js',
   './suivi.html',
+  './direct.html',
+  './direct.js',
   './confidentialite.html',
   './aide.html',
   './aide/apercu.jpg',
