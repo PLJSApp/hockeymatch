@@ -208,7 +208,7 @@ function onRoute() {
     const m = matches.find((x) => x.id === ui.route.editId);
     if (!m) { go('#/'); return; }
     if (ui.draft?.editId !== m.id) ui.draft = M.draftFromMatch(m);
-  } else if (ui.route.view === 'new' && (!ui.draft || ui.draft.editId)) ui.draft = M.newMatchDraft();
+  } else if (ui.route.view === 'new' && (!ui.draft || ui.draft.editId)) ui.draft = freshDraft();
   render();
   if (ui.route.view === 'live') enterLive();
   window.scrollTo(0, 0);
@@ -529,6 +529,21 @@ function editedMatch() {
   return ui.draft?.editId ? matches.find((x) => x.id === ui.draft.editId) : null;
 }
 
+// Noms d'arbitres déjà utilisés (ce téléphone seulement), proposés dans le formulaire
+const UMPIRES_KEY = 'hmm.umpires.v1';
+function umpireNames() { try { return JSON.parse(localStorage.getItem(UMPIRES_KEY)) || []; } catch { return []; } }
+// Nouveau match : Arbitre 1 reprend l'arbitre 1 du dernier match créé (en général soi-même)
+function freshDraft() {
+  const d = M.newMatchDraft();
+  try { d.umpire1 = localStorage.getItem('hmm.umpire.me') || ''; } catch { /* rien */ }
+  return d;
+}
+function rememberUmpires(list) {
+  if (!list.length) return;
+  const all = [...list, ...umpireNames().filter((n) => !list.includes(n))].slice(0, 12);
+  try { localStorage.setItem(UMPIRES_KEY, JSON.stringify(all)); } catch { /* rien */ }
+}
+
 function newMatchView() {
   const d = ui.draft;
   const em = editedMatch();
@@ -582,6 +597,16 @@ function newMatchView() {
 
     ${teamSection('A', 'Équipe A', d.teamAName)}
     ${teamSection('B', 'Équipe B', d.teamBName)}
+
+    <div class="section">
+      <div class="section-title">Arbitres</div>
+      <div class="panel">
+        <input class="input" data-field="umpire1" value="${esc(d.umpire1 || '')}" placeholder="Arbitre 1" autocomplete="off" list="umpire-names">
+        <input class="input" data-field="umpire2" value="${esc(d.umpire2 || '')}" placeholder="Arbitre 2" autocomplete="off" list="umpire-names">
+        <datalist id="umpire-names">${umpireNames().map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+        <div class="hint">Facultatif. Uniquement dans ton rapport, jamais sur la page des parents.</div>
+      </div>
+    </div>
   `;
 }
 
@@ -1055,7 +1080,7 @@ async function readNamesFile(f) {
 
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 38;
+const APP_VERSION = 39;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }
@@ -1207,6 +1232,7 @@ function teamColumn(m, key) {
   return `
     <div class="lv-col" style="--team:${c};--team-tint:${Colors.tint(c, 0.9)}">
       <div id="team-info-${key}"></div>
+      <button class="lv-gk ${M.gkIsOut(m, team.id) ? 'on' : ''}" data-action="gk" data-team="${key}">${M.gkIsOut(m, team.id) ? 'Gardien rentré' : 'Gardien sorti'}</button>
       <div class="lv-spacer"></div>
       <button class="lv-goal" data-action="goal" data-team="${key}" aria-label="But ${esc(short)}">BUT</button>
       <div class="lv-pair">
@@ -1234,6 +1260,7 @@ function teamInfoHtml(m, key, now) {
   return `
     <div class="lv-card">
       <span class="lv-name">${logoImg(logo, 'logo md')}${esc(team.name)}</span>
+      ${M.gkIsOut(m, team.id) ? '<span class="lv-nogk">Sans gardien</span>' : ''}
       <span class="lv-score num">${score}</span>
       ${hidden > 0 ? `<span class="lv-more">+${hidden} but${hidden > 1 ? 's' : ''} (Timeline)</span>` : ''}
       ${visible.map((g) => `<div class="lv-goalrow"><span class="num">${esc(g.timeLabel)}</span>${g.scorerLabel === '—' ? '<b class="lv-missing">?</b>' : `<b>${esc(g.scorerLabel)}</b>`}</div>`).join('')}
@@ -1374,13 +1401,13 @@ function leaveLive() {
 // MARK: - Feuilles (sheets)
 
 /// Grands boutons joueurs (3 colonnes) aux couleurs de l'équipe.
-function bigPlayerGrid(m, key, action, extraAttrs = '') {
+function bigPlayerGrid(m, key, action, extraAttrs = '', selectedId = null) {
   const team = key === 'A' ? m.teamA : m.teamB;
   const c = Colors.teamColor(m, key);
   return `<div class="bigplayers" style="--team:${c}">
     ${[...team.players].sort((a, b) => a.number - b.number).map((p) => {
       const tags = [p.isCaptain ? 'C' : '', p.isGK ? 'GK' : ''].filter(Boolean).map((t) => `<b class="tag">${t}</b>`).join('');
-      return `<button class="bp" data-action="${action}" data-id="${esc(p.id)}" ${extraAttrs}>
+      return `<button class="bp ${selectedId && p.id === selectedId ? 'sel' : ''}" data-action="${action}" data-id="${esc(p.id)}" ${extraAttrs}>
         <span class="n">${p.number}</span><span class="s">${esc(p.name || '')}${tags}</span>
       </button>`;
     }).join('')}
@@ -1425,6 +1452,7 @@ function timelineSheetBody(m) {
     if (e.type === 'goal') {
       mark = valid ? `<span class="tl-sc" style="background:${color}">${scoreAfter.get(e.id) || ''}</span>` : '<span class="tl-tag">But</span>';
       text = who ? esc(who) : (valid ? `<button class="tl-missing" data-action="attach-scorer" data-id="${esc(e.id)}">Buteur ?</button>` : 'buteur ?');
+      if (e.origin === 'pc' || e.origin === 'stroke') text += `<small>${e.origin === 'pc' ? 'sur PC' : 'sur stroke'}</small>`;
     } else if (M.CARD_TYPES.includes(e.type)) {
       mark = `<span class="tl-card" style="background:${EV_COLORS[e.type]}"></span>`;
       const kind = { cardGreen: 'Vert', cardYellow: 'Jaune', cardRed: 'Rouge' }[e.type];
@@ -1435,6 +1463,9 @@ function timelineSheetBody(m) {
     } else if (e.type === 'stroke') {
       mark = '<span class="tl-pc">Stroke</span>';
       if (who) text = esc(who);
+    } else if (M.GK_TYPES.includes(e.type)) {
+      mark = '<span class="tl-pc gk">GK</span>';
+      text = e.type === 'gkOut' ? 'Gardien sorti' : 'Gardien rentré';
     } else {
       text = esc(M.eventTitle(e));
     }
@@ -1626,6 +1657,7 @@ function reportSheetBody(m) {
     if (f.type === 'goal') mark = `<span class="tl-sc" style="background:${color}">${f.score}</span>`;
     else if (f.type === 'stroke') mark = '<span class="tl-pc">Stroke</span>';
     else if (f.type === 'penaltyCorner') mark = '<span class="tl-pc">PC</span>';
+    else if (M.GK_TYPES.includes(f.type)) mark = '<span class="tl-pc gk">GK</span>';
     else mark = `<span class="tl-card" style="background:${EV_COLORS[f.type]}"></span>`;
     const label = (f.type === 'stroke' || f.type === 'penaltyCorner' ? esc(f.num || '') : esc(M.flowLabel(f))).replace(/ \?$/, ' <b class="rp-q">?</b>') + (f.dur ? ` · ${esc(f.dur)}` : '');
     const cell = `<span class="ev ${f.side === 'B' ? 'rt' : ''}">${mark}${label ? `<span class="what">${label}</span>` : ''}</span>`;
@@ -1650,6 +1682,7 @@ function reportSheetBody(m) {
     </div>
     <div class="rp">
       ${meta ? `<div class="rp-meta">${esc(meta)}</div>` : ''}
+      ${d.umpires.length ? `<div class="rp-meta">Arbitres : ${esc(d.umpires.join(', '))}</div>` : ''}
       <div class="rp-score">
         <span class="rp-tm" style="color:${cA}">${rpBadge(m.info?.logoA, m.teamA.name, cA)}${esc(m.teamA.name)}</span>
         <span class="rp-n num">${d.score.a} - ${d.score.b}</span>
@@ -1659,7 +1692,9 @@ function reportSheetBody(m) {
       <div class="rp-flow">${flow}</div>
       <div class="rp-sec">Stats</div>
       ${stat(d.pcs.a, 'Penalty corners', d.pcs.b)}
+      ${stat(d.pcGoals.a, 'PC convertis', d.pcGoals.b)}
       ${stat(d.strokes.a, 'Strokes', d.strokes.b)}
+      ${stat(d.strokeGoals.a, 'Strokes convertis', d.strokeGoals.b)}
       <div class="rp-row"><span>${cardChips(d.cardsA)}</span><span class="mid">Cartons</span><span>${cardChips(d.cardsB)}</span></div>
       <div class="rp-sec">Compositions</div>
       ${lineup(m.teamA, d.lineupA, cA)}
@@ -1806,10 +1841,26 @@ function renderSheet() {
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
           <div><b>But ${esc(club)} enregistré · ${sc.a}-${sc.b}</b><span>${Sync.state.user && m.share?.enabled ? 'Les parents le voient déjà' : 'Tu peux choisir le buteur maintenant ou plus tard'}</span></div>
         </div>` : ''}
+        <div class="seg origin-seg" role="group" aria-label="Type de but">
+          ${Object.entries(M.GOAL_ORIGINS).map(([k, l]) => `<button data-action="goal-origin" data-v="${k}" class="${(e?.origin || 'play') === k ? 'on' : ''}">${l}</button>`).join('')}
+        </div>
         <div class="sheet-title"><b>Qui a marqué ?</b><span>${esc(team.name)}${e && !s.fresh ? ' · ' + esc(M.eventTimeLabel(m, e)) : ''} · touche le numéro</span></div>
-        ${bigPlayerGrid(m, s.team, 'pick-scorer')}
+        ${bigPlayerGrid(m, s.team, 'pick-scorer', '', e?.playerId)}
         <button class="btn primary block" style="height:56px;font-size:16px" data-action="close-sheet">${s.fresh ? 'Plus tard (sans buteur)' : 'Fermer'}</button>
         ${s.fresh ? '<button class="btn block" style="border:0;background:transparent;color:#C4001F;height:40px" data-action="goal-cancel">Annuler ce but</button>' : ''}`;
+      break;
+    }
+
+    case 'taker': {
+      const team = s.team === 'A' ? m.teamA : m.teamB;
+      body = `
+        <div class="confirm-banner stroke">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+          <div><b>Stroke ${esc(Colors.clubOf(team.name) || team.name)} · chrono arrêté</b><span>Relance le chrono après le stroke</span></div>
+        </div>
+        <div class="sheet-title"><b>Qui tire le stroke ?</b><span>${esc(team.name)} · touche le numéro</span></div>
+        ${bigPlayerGrid(m, s.team, 'pick-taker')}
+        <button class="btn primary block" style="height:56px;font-size:16px" data-action="close-sheet">Plus tard</button>`;
       break;
     }
 
@@ -1961,7 +2012,7 @@ function renderSheet() {
 
 const actions = {
   // Liste
-  'new': () => { ui.draft = M.newMatchDraft(); go('#/new'); },
+  'new': () => { ui.draft = freshDraft(); go('#/new'); },
   'home-edit': () => { ui.homeEdit = !ui.homeEdit; render(); },
   'show-all-done': () => { ui.showAllDone = true; render(); },
   'ask-delete': (d) => {
@@ -2101,6 +2152,7 @@ const actions = {
     const em = editedMatch();
     if (em) {
       M.applyDraftToMatch(em, ui.draft, draftColors());
+      rememberUmpires(em.umpires || []);
       commit(em);
       ui.draft = null;
       toast('Match modifié');
@@ -2109,6 +2161,8 @@ const actions = {
     }
     ui.draft.colors = draftColors();
     const m = M.createMatchFromDraft(ui.draft);
+    rememberUmpires(m.umpires || []);
+    try { if (ui.draft.umpire1?.trim()) localStorage.setItem('hmm.umpire.me', ui.draft.umpire1.trim()); } catch { /* rien */ }
     matches.push(m);
     commit(m);
     ui.draft = null;
@@ -2236,6 +2290,10 @@ const actions = {
     const m = currentMatch();
     const team = d.team === 'A' ? m.teamA : m.teamB;
     const e = M.addEvent(m, 'goal', { teamId: team.id });
+    // But sur PC / sur stroke : deviné, corrigeable d'une touche dans la feuille du buteur
+    const origin = M.guessGoalOrigin(m, e, !!(ui.pcEnd && ui.pcEnd > Date.now() && ui.pcTeam === team.name));
+    if (origin !== 'play') e.origin = origin;
+    if (origin === 'stroke') { const st = M.strokeBefore(m, e); if (st?.playerId) e.playerId = st.playerId; }
     commit(m);
     tick();
     ui.sheet = { kind: 'scorer', team: d.team, eventId: e.id, fresh: true };
@@ -2252,6 +2310,34 @@ const actions = {
     ui.sheet = null;
     renderSheet();
     tick();
+  },
+  'goal-origin': (d) => {
+    const m = currentMatch();
+    const e = m.events.find((x) => x.id === ui.sheet?.eventId);
+    if (!e) return;
+    if (d.v === 'play') delete e.origin; else e.origin = d.v;
+    if (d.v === 'stroke' && !e.playerId) { const st = M.strokeBefore(m, e); if (st?.playerId) e.playerId = st.playerId; }
+    commit(m);
+    renderSheet();
+    tick();
+  },
+  'pick-taker': (d) => {
+    const m = currentMatch();
+    const e = m.events.find((x) => x.id === ui.sheet?.eventId);
+    if (e) { e.playerId = d.id || null; commit(m); toast(`Tireur : ${M.playerLabel(m, e.teamId, e.playerId)}`); }
+    ui.sheet = null;
+    renderSheet();
+    tick();
+  },
+  'gk': (d) => {
+    const m = currentMatch();
+    const team = d.team === 'A' ? m.teamA : m.teamB;
+    const out = M.gkIsOut(m, team.id);
+    M.addEvent(m, out ? 'gkIn' : 'gkOut', { teamId: team.id });
+    commit(m);
+    navigator.vibrate?.(20);
+    toast(`${out ? 'Gardien rentré' : 'Gardien sorti'} · ${team.name}`);
+    render();
   },
   'goal-cancel': () => {
     const m = currentMatch();
@@ -2276,14 +2362,23 @@ const actions = {
   'team-direct': (d) => {
     const m = currentMatch();
     const team = d.team === 'A' ? m.teamA : m.teamB;
-    M.addEvent(m, d.type, { teamId: team.id });
+    const ev = M.addEvent(m, d.type, { teamId: team.id });
     if (d.type === 'penaltyCorner') {
       ui.pcEnd = Date.now() + M.pcSeconds(m) * 1000;
       ui.pcTeam = team.name;
     }
+    // Stroke : le temps est arrêté pendant le stroke (19/12/2026) ; l'arbitre relance lui-même
+    const stopped = d.type === 'stroke' && m.clockIsRunning;
+    if (stopped) M.pauseClock(m);
     commit(m);
     navigator.vibrate?.(20);
-    toast(`${d.type === 'penaltyCorner' ? 'PC' : 'Stroke'} · ${team.name}`);
+    if (d.type === 'stroke') {
+      if (stopped) render(); else tick();
+      ui.sheet = { kind: 'taker', team: d.team, eventId: ev.id };
+      renderSheet();
+      return;
+    }
+    toast(`PC · ${team.name}`);
     tick();
   },
   'pc-close': () => {

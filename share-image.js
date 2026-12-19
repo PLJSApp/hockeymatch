@@ -168,8 +168,8 @@ function draw(m, logos) {
         ctx.fillStyle = '#fff';
         ctx.textAlign = 'center';
         ctx.fillText(f.score, left ? edge + mw / 2 : edge - mw / 2, cy + 2);
-      } else if (f.type === 'stroke' || f.type === 'penaltyCorner') {
-        const word = f.type === 'stroke' ? 'Stroke' : 'PC';
+      } else if (f.type === 'stroke' || f.type === 'penaltyCorner' || M.GK_TYPES.includes(f.type)) {
+        const word = f.type === 'stroke' ? 'Stroke' : f.type === 'penaltyCorner' ? 'PC' : 'GK';
         ctx.font = `700 28px ${SANS}`;
         mw = ctx.measureText(word).width + 24;
         ctx.fillStyle = '#FDEBD9';

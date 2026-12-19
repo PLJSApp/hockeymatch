@@ -132,6 +132,11 @@ function render() {
     pcHtml = `<div class="sv-center"><span class="sv-pill"><span class="dot" style="background:#F97316"></span>Penalty corner en cours${team ? ' · ' + esc(team) : ''}</span></div>`;
   }
 
+  // Gardien sorti : bandeau tant que l'équipe joue sans gardien
+  const noGK = [m.teamA, m.teamB].filter((t) => !finished && M.gkIsOut(m, t.id))
+    .map((t) => `<div class="sv-center"><span class="sv-pill nogk"><span class="dot" style="background:#B42318"></span>${esc(Colors.clubOf(t.name) || t.name)} joue sans gardien</span></div>`).join('');
+  pcHtml += noGK;
+
   // Suspensions en cours (chaque équipe de son côté)
   let suspHtml = '';
   if (s.showCards) {
@@ -158,12 +163,16 @@ function render() {
     const num = M.playerNumberLabel(m, e.teamId, e.playerId);
     let content;
     if (e.type === 'goal') {
-      content = `<span class="sv-goal" style="background:${c}">But${num ? ' ' + esc(num) : ''} <span>· ${running.a}-${running.b}</span></span>`;
+      const orig = e.origin === 'pc' ? ' (PC)' : e.origin === 'stroke' ? ' (stroke)' : '';
+      content = `<span class="sv-goal" style="background:${c}">But${num ? ' ' + esc(num) : ''}${orig} <span>· ${running.a}-${running.b}</span></span>`;
       if (isA) running.a--; else running.b--;
     } else if (e.type.startsWith('card')) {
       content = isA ? `<span class="sv-ev">${esc(num || 'Carton')}${cardChip(e.type)}</span>` : `<span class="sv-ev">${cardChip(e.type)}${esc(num || 'Carton')}</span>`;
+    } else if (M.GK_TYPES.includes(e.type)) {
+      content = `<span class="sv-ev sv-gk">${e.type === 'gkOut' ? 'Gardien sorti' : 'Gardien rentré'}</span>`;
     } else {
-      content = `<span class="sv-ev" style="color:${c};font-weight:700">${e.type === 'penaltyCorner' ? 'Penalty corner' : 'Stroke'}</span>`;
+      const who = e.type === 'stroke' && num ? ' ' + esc(num) : '';
+      content = `<span class="sv-ev" style="color:${c};font-weight:700">${e.type === 'penaltyCorner' ? 'Penalty corner' : 'Stroke'}${who}</span>`;
     }
     const time = `<span class="sv-time num">${M.formatMMSS(e.secondsIntoPeriod)}</span>`;
     html += isA
@@ -177,6 +186,8 @@ function render() {
   if (s.showPC) {
     const pcs = M.currentPCs(m);
     const st = M.currentStrokes(m);
+    const pg = M.convertedFor(m, 'pc');
+    const sg = M.convertedFor(m, 'stroke');
     const total = pcs.a + pcs.b;
     stats = `
       <div class="sv-card sv-stats">
@@ -185,7 +196,9 @@ function render() {
             <div class="sv-bar">${total ? `<span style="flex:${pcs.a};background:${cA}"></span><span style="flex:${pcs.b};background:${cB}"></span>` : '<span style="flex:1;background:#E5E7EB"></span>'}</div>
           </div>
           <b style="color:${cB};text-align:right">${pcs.b}</b></div>
+        <div class="sv-stat"><b>${pg.a}</b><span class="hint" style="text-align:center">PC convertis</span><b style="text-align:right">${pg.b}</b></div>
         <div class="sv-stat"><b>${st.a}</b><span class="hint" style="text-align:center">Strokes</span><b style="text-align:right">${st.b}</b></div>
+        <div class="sv-stat"><b>${sg.a}</b><span class="hint" style="text-align:center">Strokes convertis</span><b style="text-align:right">${sg.b}</b></div>
       </div>`;
   }
 

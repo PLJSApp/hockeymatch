@@ -733,3 +733,13 @@ body.direct .st.pause { color: #7A3500; }
 .dr-opt .tx small { color: var(--text-3); font-size: 12px; }
 .dr-opt .ck { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #C9D2CE; flex: none; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 13px; font-weight: 800; }
 .dr-opt.on .ck { background: #0B1F3A; border-color: #0B1F3A; }
+/* Buts sur PC / stroke, gardien sorti (19/12/2026) */
+.origin-seg { margin-bottom: 4px; }
+.bp.sel { outline: 3px solid var(--team); outline-offset: -3px; }
+.confirm-banner.stroke { background: #FFF3E6; color: #7A3500; }
+.lv-gk { align-self: center; border: 0; background: none; color: var(--text-3); font: inherit; font-size: 12.5px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; padding: 6px 8px; margin-top: 2px; }
+.lv-gk.on { color: #B42318; }
+.lv-nogk { display: inline-block; align-self: flex-start; background: #FDE8E7; color: #B42318; font-size: 11.5px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; border-radius: 6px; padding: 2px 7px; margin-top: 2px; }
+.tl-pc.gk { background: #FDE8E7; color: #B42318; }
+.sv-pill.nogk { background: #FDE8E7; color: #B42318; }
+.sv-gk { color: #B42318; font-weight: 700; font-size: 13px; }

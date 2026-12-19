@@ -156,6 +156,7 @@ export function newMatchDraft() {
     rosterFrom: { A: null, B: null }, // date du match d'où vient la composition reprise
     info: null, // { date, time, pool, venue, logoA, logoB, source } si importé du calendrier
     colors: null, // { A, B } couleurs d'équipe choisies à la main (sinon calculées d'après les clubs)
+    umpire1: '', umpire2: '', // arbitres du match (rapport seulement, jamais sur la page parents)
   };
 }
 
@@ -394,6 +395,7 @@ export function createMatchFromDraft(d, now = Date.now()) {
     clockStartedAt: null,
     info: d.info || null,
     colors: d.colors || null,
+    umpires: umpiresOf(d),
   };
   match.events.push(makeEvent(match, 'periodStart', {}, now));
   return match;
@@ -484,7 +486,14 @@ export function draftFromMatch(m) {
     rosterFrom: { A: null, B: null },
     info: m.info || null,
     colors: m.colors ? { ...m.colors } : null,
+    umpire1: m.umpires?.[0] || '',
+    umpire2: m.umpires?.[1] || '',
   };
+}
+
+/// Noms des arbitres saisis dans le formulaire (vides retirés)
+export function umpiresOf(d) {
+  return [d.umpire1, d.umpire2].map((x) => (x || '').trim()).filter(Boolean);
 }
 
 /// Applique les modifications de l'écran « Modifier le match ». Les joueurs gardent leur identifiant.
@@ -497,6 +506,7 @@ export function applyDraftToMatch(m, d, colors) {
   m.teamA.players = players(d.selections.A);
   m.teamB.players = players(d.selections.B);
   m.colors = colors;
+  m.umpires = umpiresOf(d);
   m.halftimeSeconds = d.halftimeSeconds || 300;
   if (!hasStarted(m)) {
     m.format = d.format;
@@ -729,6 +739,47 @@ export const currentScore = (m) => countFor(m, 'goal');
 export const currentPCs = (m) => countFor(m, 'penaltyCorner');
 export const currentStrokes = (m) => countFor(m, 'stroke');
 
+// But sur PC / sur stroke (19/12/2026) : champ « origin » du but ('pc', 'stroke', absent = jeu)
+export const GOAL_ORIGINS = { play: 'Jeu', pc: 'Sur PC', stroke: 'Sur stroke' };
+export function convertedFor(m, origin) {
+  const r = { a: 0, b: 0 };
+  for (const e of m.events) {
+    if (!isValidEvent(e) || e.type !== 'goal' || e.origin !== origin) continue;
+    if (e.teamId === m.teamA.id) r.a++; else if (e.teamId === m.teamB.id) r.b++;
+  }
+  return r;
+}
+/// Origine probable d'un but qu'on vient d'enregistrer :
+/// PC si le décompte du PC de l'équipe est en cours (ou PC de l'équipe il y a moins de 40 s de jeu, sans but depuis),
+/// stroke si l'équipe a eu un stroke il y a moins de 2 min de jeu, sans but depuis.
+export function guessGoalOrigin(m, goal, pcActiveForTeam = false) {
+  if (pcActiveForTeam) return 'pc';
+  const before = sortedEventsOldestFirst(m).filter((e) => isValidEvent(e) && e.teamId === goal.teamId && e.id !== goal.id
+    && e.runningGameSeconds <= goal.runningGameSeconds);
+  for (let i = before.length - 1; i >= 0; i--) {
+    const e = before[i];
+    if (e.type === 'goal') return 'play';
+    const gap = goal.runningGameSeconds - e.runningGameSeconds;
+    if (e.type === 'stroke' && gap <= 120) return 'stroke';
+    if (e.type === 'penaltyCorner' && gap <= 40) return 'pc';
+    if (gap > 120) return 'play';
+  }
+  return 'play';
+}
+/// Dernier stroke de l'équipe juste avant ce but (pour reprendre le tireur comme buteur)
+export function strokeBefore(m, goal) {
+  const list = sortedEventsOldestFirst(m).filter((e) => isValidEvent(e) && e.teamId === goal.teamId && e.type === 'stroke'
+    && e.runningGameSeconds <= goal.runningGameSeconds);
+  return list[list.length - 1] || null;
+}
+
+// Gardien sorti (19/12/2026) : événements gkOut / gkIn par équipe
+export const GK_TYPES = ['gkOut', 'gkIn'];
+export function gkIsOut(m, teamId) {
+  const list = m.events.filter((e) => isValidEvent(e) && e.teamId === teamId && GK_TYPES.includes(e.type));
+  return list.length ? sortedEventsOldestFirst({ events: list }).pop().type === 'gkOut' : false;
+}
+
 export function scorePerPeriod(m) {
   const out = [];
   for (let i = 0; i < totalPeriods(m); i++) {
@@ -824,6 +875,8 @@ export function eventTitle(e) {
     case 'cardRed':       return 'Carton rouge';
     case 'penaltyCorner': return 'Penalty corner';
     case 'stroke':        return 'Stroke';
+    case 'gkOut':         return 'Gardien sorti';
+    case 'gkIn':          return 'Gardien rentré';
     case 'void':          return 'Annulation';
     case 'matchEdit':     return 'Modification du match';
     default:              return e.type;
@@ -890,11 +943,12 @@ export function reportData(m) {
   const scoreAfter = new Map(goalsWithScore(m).map((g) => [g.e.id, g.score]));
   // Déroulé : buts, cartons, strokes et PC dans l'ordre du match (V5, 14/12/2026 ; PC ajoutés à la demande de Piet).
   const flow = valid
-    .filter((e) => e.teamId && (e.type === 'goal' || e.type === 'stroke' || e.type === 'penaltyCorner' || CARD_TYPES.includes(e.type)))
+    .filter((e) => e.teamId && (e.type === 'goal' || e.type === 'stroke' || e.type === 'penaltyCorner' || CARD_TYPES.includes(e.type) || GK_TYPES.includes(e.type)))
     .map((e) => ({
       period: e.periodIndex, side: side(e), type: e.type, time: formatMMSS(e.secondsIntoPeriod),
       num: numOnly(m, e.teamId, e.playerId),
       score: e.type === 'goal' ? scoreAfter.get(e.id) : null,
+      origin: e.type === 'goal' && (e.origin === 'pc' || e.origin === 'stroke') ? e.origin : null,
       dur: CARD_TYPES.includes(e.type) && e.type !== 'cardRed' ? minutesLabel(cardDuration(m, e)) : null,
     }));
   return {
@@ -902,6 +956,9 @@ export function reportData(m) {
     periods: scorePerPeriod(m),
     pcs: currentPCs(m),
     strokes: currentStrokes(m),
+    pcGoals: convertedFor(m, 'pc'),
+    strokeGoals: convertedFor(m, 'stroke'),
+    umpires: m.umpires || [],
     cardsA: byType(m.teamA),
     cardsB: byType(m.teamB),
     flow,
@@ -910,11 +967,12 @@ export function reportData(m) {
   };
 }
 
-const FLOW_WORD = { goal: 'But', stroke: 'Stroke', penaltyCorner: 'PC', cardGreen: 'Vert', cardYellow: 'Jaune', cardRed: 'Rouge' };
+const FLOW_WORD = { goal: 'But', stroke: 'Stroke', penaltyCorner: 'PC', cardGreen: 'Vert', cardYellow: 'Jaune', cardRed: 'Rouge', gkOut: 'Gardien sorti', gkIn: 'Gardien rentré' };
+const ORIGIN_WORD = { pc: 'PC', stroke: 'stroke' };
 
 /// « But #9 », « Jaune #4 », « Stroke », « But ? »
 export function flowLabel(f) {
-  if (f.type === 'goal') return `But ${f.num || '?'}`;
+  if (f.type === 'goal') return `But ${f.num || '?'}${f.origin ? ` (${ORIGIN_WORD[f.origin]})` : ''}`;
   return f.num ? `${FLOW_WORD[f.type]} ${f.num}` : FLOW_WORD[f.type];
 }
 
@@ -926,6 +984,7 @@ export function reportText(m) {
   L.push(`${A} ${d.score.a}-${d.score.b} ${B}`);
   const meta = [m.info?.pool, m.info?.date ? m.info.date.split('-').reverse().join('/') + (m.info.time ? ' ' + m.info.time : '') : null, m.info?.venue].filter(Boolean);
   if (meta.length) L.push(meta.join(' · '));
+  if (d.umpires.length) L.push(`Arbitres : ${d.umpires.join(', ')}`);
   d.periods.forEach((p, i) => {
     const list = d.flow.filter((f) => f.period === i);
     if (!list.length && !(p.a || p.b)) return;
@@ -940,7 +999,7 @@ export function reportText(m) {
   if (!d.flow.length) { L.push(''); L.push('Aucun événement'); }
   L.push('');
   const cardTxt = (c) => [['cardGreen', 'V'], ['cardYellow', 'J'], ['cardRed', 'R']].filter(([k]) => c[k]).map(([k, l]) => `${c[k]}${l}`).join(' ') || '0';
-  L.push(`PC ${d.pcs.a}-${d.pcs.b} · Strokes ${d.strokes.a}-${d.strokes.b} · Cartons ${cardTxt(d.cardsA)} / ${cardTxt(d.cardsB)}`);
+  L.push(`PC ${d.pcs.a}-${d.pcs.b} (convertis ${d.pcGoals.a}-${d.pcGoals.b}) · Strokes ${d.strokes.a}-${d.strokes.b} (convertis ${d.strokeGoals.a}-${d.strokeGoals.b}) · Cartons ${cardTxt(d.cardsA)} / ${cardTxt(d.cardsB)}`);
   const lu = (arr) => arr.map((p) => `${p.number}${p.gk ? ' GK' : ''}${p.c ? ' C' : ''}`).join(', ');
   if (d.lineupA.length || d.lineupB.length) {
     L.push('');
@@ -959,7 +1018,7 @@ export function publicSnapshot(m, opts = {}) {
   const share = m.share || {};
   const showCards = share.showCards !== false;
   const showPC = share.showPC !== false;
-  const allowed = new Set(['goal']);
+  const allowed = new Set(['goal', ...GK_TYPES]);
   if (showCards) ['cardGreen', 'cardYellow', 'cardRed'].forEach((t) => allowed.add(t));
   if (showPC) ['penaltyCorner', 'stroke'].forEach((t) => allowed.add(t));
 
@@ -992,7 +1051,7 @@ export function publicSnapshot(m, opts = {}) {
     info: m.info ? { date: m.info.date, time: m.info.time, pool: m.info.pool, venue: m.info.venue, logoA: m.info.logoA, logoB: m.info.logoB } : null,
     events: m.events
       .filter((e) => isValidEvent(e) && allowed.has(e.type))
-      .map((e) => ({ ...e, note: null })),
+      .map((e) => ({ ...e, note: null, origin: showPC ? (e.origin || null) : null })),
   };
 }
 

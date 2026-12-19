@@ -96,6 +96,7 @@
     <figure><img src="aide/nouveau-match.jpg" alt="Nouveau match, calendrier hockey.be et match rempli" loading="lazy"></figure>
     <ol start="4">
       <li>Plus bas, choisissez les <b>numéros des joueurs présents</b> pour chaque équipe (12 en indoor, 16 en outdoor au maximum). Si l'équipe a déjà joué dans l'appli, sa composition est reprise : les numéros du dernier match, et pour un numéro sans nom, le nom le plus récent trouvé dans les matchs plus anciens de l'équipe (affiché en italique, à vérifier).</li>
+      <li>Tout en bas, <b>Arbitres</b> (facultatif) : vos noms apparaissent seulement dans votre rapport, jamais sur la page des parents. Arbitre 1 reprend le nom du match précédent, et les noms déjà utilisés sont proposés pendant la saisie.</li>
       <li>Touchez <b>Créer</b>, puis ouvrez le match dans la liste.</li>
     </ol>
     <p>L'écran <b>Matchs</b> classe les matchs en quatre groupes : <b>En cours</b>, <b>Aujourd'hui</b> (par heure), <b>À venir</b> (le plus proche d'abord) et <b>Terminés</b> (les 10 derniers, puis « Voir les plus anciens »). Chaque ligne montre les couleurs des clubs, le score ou l'heure, et « Partagé » quand les parents suivent. Pour supprimer un match, touchez <b>Modifier</b> en haut, puis la corbeille du match.</p>
@@ -135,9 +136,11 @@
 
     <h3>Étape 5 : pendant le match</h3>
     <ul>
-      <li><b>Un but</b> : touchez <b>BUT</b> sous l'équipe, puis le numéro du buteur. Pas sûr ? Touchez <b>Plus tard</b> et ajoutez-le ensuite depuis la timeline.</li>
+      <li><b>Un but</b> : touchez <b>BUT</b> sous l'équipe, puis le numéro du buteur. Pas sûr ? Touchez <b>Plus tard</b> et ajoutez-le ensuite depuis la timeline. En haut de la feuille, <b>Jeu / Sur PC / Sur stroke</b> indique comment le but a été marqué : l'appli choisit « Sur PC » si le chrono du PC de l'équipe tourne (ou PC il y a moins de 40 s de jeu) et « Sur stroke » après un stroke de l'équipe (moins de 2 min) ; un tap corrige. Sur stroke, le tireur est déjà choisi comme buteur.</li>
       <li><b>Un carton</b> : touchez <b>Carton</b>, choisissez la couleur (la durée du jaune s'ajuste avec - et +), puis touchez le joueur. La suspension s'affiche sous l'équipe avec son décompte. Deuxième vert pour le même joueur : l'appli propose directement un jaune de 2 minutes (réglable, 2 minutes minimum), qui remplace le vert en cours. Deuxième jaune : l'appli propose le rouge (exclusion), avec l'exception jaune capitaine + jaune personnel en petit.</li>
       <li><b>Un penalty corner</b> : touchez <b>PC</b> sous l'équipe. Le chrono PC démarre en haut de l'écran.</li>
+      <li><b>Un stroke</b> : touchez <b>Stroke</b> sous l'équipe. Le chrono du match s'arrête tout seul et l'appli demande qui tire (ou <b>Plus tard</b>). Relancez le chrono avec <b>Start</b> après le stroke.</li>
+      <li><b>Gardien sorti</b> : le petit lien sous la carte de l'équipe indique qu'elle joue sans gardien (« Sans gardien » sur la carte, bandeau rouge chez les parents). Le même lien, devenu <b>Gardien rentré</b>, annule.</li>
       <li><b>Une erreur</b> : <b>Annuler le dernier</b> retire la dernière action. Pour une action plus ancienne, passez par la timeline (étape 6).</li>
     </ul>
     <figure><img src="aide/pendant-le-match.jpg" alt="Après un but, donner un carton, suspension et chrono PC" loading="lazy"></figure>
@@ -178,8 +181,9 @@
       <li>le <b>score</b> et les logos des deux équipes ;</li>
       <li>le <b>temps</b> de la période en cours, ou le décompte de la pause ;</li>
       <li>les <b>suspensions en cours</b>, avec le temps restant, et le penalty corner en cours ;</li>
-      <li>le <b>déroulé du match</b> période par période : buts, cartons, penalty corners (l'onglet Q1, Q2… choisit la période) ;</li>
-      <li>les <b>statistiques</b> : penalty corners et strokes de chaque équipe.</li>
+      <li>le <b>déroulé du match</b> période par période : buts (avec « PC » ou « stroke » quand le but vient d'un penalty corner ou d'un stroke), cartons, penalty corners, strokes et gardien sorti (l'onglet Q1, Q2… choisit la période) ;</li>
+      <li>un <b>bandeau rouge</b> quand une équipe joue sans gardien ;</li>
+      <li>les <b>statistiques</b> : penalty corners et strokes de chaque équipe, et combien ont été convertis en but.</li>
     </ul>
     <p>Chaque action de l'arbitre apparaît en une seconde environ. Si le réseau décroche, la page se remet à jour toute seule toutes les 30 secondes. Les joueurs n'apparaissent que par leur numéro. Le lien cesse de fonctionner 24 heures après le match.</p>
     <a class="top" href="#haut">↑ Retour au sommaire</a>
@@ -220,7 +224,7 @@
     <div class="tbl"><table>
       <tr><th>Donnée</th><th>Où</th><th>Combien de temps</th></tr>
       <tr><td>E-mail et mot de passe de l'arbitre (chiffré)</td><td>En ligne, chez Supabase à Francfort (Union européenne)</td><td>Jusqu'à la suppression du compte</td></tr>
-      <tr><td>Matchs : équipes, date, lieu, numéros, gardien et capitaine, buts, cartons, PC, temps</td><td>Sur le téléphone et en ligne</td><td>12 mois après la date du match</td></tr>
+      <tr><td>Matchs : équipes, date, lieu, noms des arbitres (s'ils sont saisis), numéros, gardien et capitaine, buts, cartons, PC, temps</td><td>Sur le téléphone et en ligne</td><td>12 mois après la date du match</td></tr>
       <tr><td>Noms des joueurs (si l'arbitre en tape)</td><td>Sur le téléphone de l'arbitre seulement, et dans le fichier de noms s'il l'exporte</td><td>Sur le téléphone : 12 mois, comme le match. Le fichier exporté : jusqu'à ce que l'arbitre le supprime</td></tr>
       <tr><td>Copie du match pour les parents (numéros seulement)</td><td>En ligne</td><td>Vidée à l'arrêt du partage, effacée 7 jours après l'expiration du lien</td></tr>
       <tr><td>Parents qui suivent</td><td>Rien n'est enregistré</td><td>Sans objet</td></tr>
