@@ -13,6 +13,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const sb = window.supabase?.createClient
   ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
   : null;
+const SHOW_TESTS = new URLSearchParams(location.search).has('tests');
+const isTestSnap = (sn) => /(^|[^\p{L}])test([^\p{L}]|$)/iu.test(`${sn.teamA?.name || ''} ${sn.teamB?.name || ''}`);
 const ui = { rows: null, error: null, lastHtml: '', manage: false, msg: '', open: null };
 
 // MARK: - Notifications (suivre une équipe pour la saison, ou un seul match)
@@ -167,7 +169,8 @@ async function load() {
   try {
     const { data, error } = await sb.rpc('list_club_live');
     if (error) throw error;
-    ui.rows = (data || []).filter((r) => r.snapshot);
+    // Matchs de test (« test » dans un nom d'équipe) : cachés aux parents, visibles avec direct.html?tests
+    ui.rows = (data || []).filter((r) => r.snapshot && (SHOW_TESTS || !isTestSnap(r.snapshot)));
     ui.error = null;
     pruneMatches();
   } catch (err) {

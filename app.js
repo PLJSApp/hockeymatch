@@ -385,8 +385,9 @@ function render() {
 
 function homeView() {
   const today = isoDay(new Date());
-  const groups = { live: [], today: [], next: [], done: [] };
+  const groups = { live: [], today: [], next: [], done: [], test: [] };
   for (const m of matches) {
+    if (isTestMatch(m)) { groups.test.push(m); continue; } // « test » dans un nom d'équipe : section Tests, tout en bas
     const day = matchDayIso(m);
     const finished = M.isMatchFinished(m);
     const started = M.hasStarted(m) && !finished;
@@ -398,6 +399,7 @@ function homeView() {
   const asc = (a, b) => matchSortKey(a) - matchSortKey(b);
   groups.live.sort(asc); groups.today.sort(asc); groups.next.sort(asc);
   groups.done.sort((a, b) => matchSortKey(b) - matchSortKey(a));
+  groups.test.sort((a, b) => matchSortKey(b) - matchSortKey(a));
   const DONE_SHOWN = 10;
   const doneList = ui.showAllDone ? groups.done : groups.done.slice(0, DONE_SHOWN);
   const hidden = groups.done.length - doneList.length;
@@ -423,9 +425,15 @@ function homeView() {
       ${section('En cours', groups.live)}
       ${section(todayLabel, groups.today)}
       ${section('À venir', groups.next)}
-      ${section('Terminés', doneList, hidden > 0 ? `<button class="linkbtn more-done" data-action="show-all-done">Voir les ${hidden} plus anciens</button>` : '')}`
+      ${section('Terminés', doneList, hidden > 0 ? `<button class="linkbtn more-done" data-action="show-all-done">Voir les ${hidden} plus anciens</button>` : '')}
+      ${section('Tests', groups.test)}`
       : '<div class="empty"><b>Aucun match</b>Appuie sur + pour créer un match.</div>'}
   `;
+}
+
+// Match de test : le mot « test » dans le nom d'une des deux équipes (« Arlon Test », « test 2 »…)
+function isTestMatch(m) {
+  return /(^|[^\p{L}])test([^\p{L}]|$)/iu.test(`${m.teamA?.name || ''} ${m.teamB?.name || ''}`);
 }
 
 function isoDay(d) {
@@ -1080,7 +1088,7 @@ async function readNamesFile(f) {
 
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 40;
+const APP_VERSION = 41;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }
