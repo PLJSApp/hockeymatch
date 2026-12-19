@@ -1080,7 +1080,7 @@ async function readNamesFile(f) {
 
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 39;
+const APP_VERSION = 40;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }
@@ -1836,6 +1836,9 @@ function renderSheet() {
       const team = s.team === 'A' ? m.teamA : m.teamB;
       const club = Colors.clubOf(team.name) || team.name;
       const sc = M.currentScore(m);
+      // But sur stroke avec tireur connu : le tireur est forcément le buteur, pas de grille (19/12/2026)
+      const taker = e && e.origin === 'stroke' ? M.strokeBefore(m, e)?.playerId : null;
+      const strokeScorer = !!(taker && e.playerId === taker);
       body = `
         ${s.fresh ? `<div class="confirm-banner">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
@@ -1844,9 +1847,13 @@ function renderSheet() {
         <div class="seg origin-seg" role="group" aria-label="Type de but">
           ${Object.entries(M.GOAL_ORIGINS).map(([k, l]) => `<button data-action="goal-origin" data-v="${k}" class="${(e?.origin || 'play') === k ? 'on' : ''}">${l}</button>`).join('')}
         </div>
+        ${strokeScorer && !s.showGrid ? `
+        <div class="sheet-title"><b>Buteur : ${esc(M.playerLabel(m, e.teamId, e.playerId))}</b><span>Le tireur du stroke</span></div>
+        <button class="btn primary block" style="height:56px;font-size:16px" data-action="close-sheet">OK</button>
+        <button class="btn block" style="border:0;background:transparent;height:40px" data-action="show-scorer-grid">Changer le buteur</button>` : `
         <div class="sheet-title"><b>Qui a marqué ?</b><span>${esc(team.name)}${e && !s.fresh ? ' · ' + esc(M.eventTimeLabel(m, e)) : ''} · touche le numéro</span></div>
         ${bigPlayerGrid(m, s.team, 'pick-scorer', '', e?.playerId)}
-        <button class="btn primary block" style="height:56px;font-size:16px" data-action="close-sheet">${s.fresh ? 'Plus tard (sans buteur)' : 'Fermer'}</button>
+        <button class="btn primary block" style="height:56px;font-size:16px" data-action="close-sheet">${e?.playerId ? `OK · buteur ${esc(M.playerNumberLabel(m, e.teamId, e.playerId))}` : s.fresh ? 'Plus tard (sans buteur)' : 'Fermer'}</button>`}
         ${s.fresh ? '<button class="btn block" style="border:0;background:transparent;color:#C4001F;height:40px" data-action="goal-cancel">Annuler ce but</button>' : ''}`;
       break;
     }
@@ -2321,6 +2328,7 @@ const actions = {
     renderSheet();
     tick();
   },
+  'show-scorer-grid': () => { if (ui.sheet) { ui.sheet.showGrid = true; renderSheet(); } },
   'pick-taker': (d) => {
     const m = currentMatch();
     const e = m.events.find((x) => x.id === ui.sheet?.eventId);
