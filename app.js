@@ -383,6 +383,9 @@ function render() {
 
 // MARK: - Écran Matchs
 
+const FOLD_KEY = 'hmm.homefold.v1';
+function homeFold() { try { return JSON.parse(localStorage.getItem(FOLD_KEY)) || {}; } catch { return {}; } }
+
 function homeView() {
   const today = isoDay(new Date());
   const groups = { live: [], today: [], next: [], done: [], test: [] };
@@ -405,9 +408,15 @@ function homeView() {
   const hidden = groups.done.length - doneList.length;
   const edit = !!ui.homeEdit && matches.length > 0;
 
-  const section = (title, list, extra = '') => list.length
-    ? `<div class="section-title">${esc(title)}</div><div class="match-list">${list.map((m) => matchRow(m, edit)).join('')}</div>${extra}`
-    : '';
+  // Sections pliables (19/12/2026) : Aujourd'hui, À venir, Terminés, Tests ; En cours reste toujours ouvert
+  const section = (title, list, extra = '', key = null) => {
+    if (!list.length) return '';
+    if (!key) return `<div class="section-title">${esc(title)}</div><div class="match-list">${list.map((m) => matchRow(m, edit)).join('')}</div>${extra}`;
+    const open = !homeFold()[key];
+    return `<button class="section-title fold ${open ? 'open' : ''}" data-action="home-fold" data-k="${key}" aria-expanded="${open}">
+        <span>${esc(title)}</span><span class="fold-n">${list.length}</span><span class="chev" aria-hidden="true">›</span></button>
+      ${open ? `<div class="match-list">${list.map((m) => matchRow(m, edit)).join('')}</div>${extra}` : ''}`;
+  };
   const todayLabel = `Aujourd'hui · ${new Date().toLocaleDateString('fr-BE', { weekday: 'long', day: 'numeric' })}`;
 
   return `
@@ -423,10 +432,10 @@ function homeView() {
     ${edit ? '<div class="hint" style="text-align:center">Touche la corbeille pour supprimer un match.</div>' : ''}
     ${matches.length ? `
       ${section('En cours', groups.live)}
-      ${section(todayLabel, groups.today)}
-      ${section('À venir', groups.next)}
-      ${section('Terminés', doneList, hidden > 0 ? `<button class="linkbtn more-done" data-action="show-all-done">Voir les ${hidden} plus anciens</button>` : '')}
-      ${section('Tests', groups.test)}`
+      ${section(todayLabel, groups.today, '', 'today')}
+      ${section('À venir', groups.next, '', 'next')}
+      ${section('Terminés', ui.showAllDone || homeFold().done ? groups.done : doneList, !homeFold().done && hidden > 0 ? `<button class="linkbtn more-done" data-action="show-all-done">Voir les ${hidden} plus anciens</button>` : '', 'done')}
+      ${section('Tests', groups.test, '', 'test')}`
       : '<div class="empty"><b>Aucun match</b>Appuie sur + pour créer un match.</div>'}
   `;
 }
@@ -1088,7 +1097,7 @@ async function readNamesFile(f) {
 
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 41;
+const APP_VERSION = 42;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }
@@ -2027,6 +2036,12 @@ function renderSheet() {
 
 const actions = {
   // Liste
+  'home-fold': (d) => {
+    const f = homeFold();
+    f[d.k] = !f[d.k];
+    try { localStorage.setItem(FOLD_KEY, JSON.stringify(f)); } catch { /* rien */ }
+    render();
+  },
   'new': () => { ui.draft = freshDraft(); go('#/new'); },
   'home-edit': () => { ui.homeEdit = !ui.homeEdit; render(); },
   'show-all-done': () => { ui.showAllDone = true; render(); },
