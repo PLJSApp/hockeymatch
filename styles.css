@@ -724,3 +724,12 @@ body.direct .st.pause { color: #7A3500; }
 .dr-team { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; font-size: 14.5px; border-bottom: 1px solid #eef2f0; }
 .dr-tg { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; border: 0; background: none; font: inherit; font-size: 14.5px; color: var(--text); border-bottom: 1px solid #eef2f0; text-align: left; }
 .dr-note { font-size: 12px; color: var(--text-3); margin: 8px 0 0; }
+/* Choix du suivi sous un match (page En direct) */
+.dr-pick { background: #fff; border-radius: 14px; padding: 4px 12px 10px; box-shadow: 0 0 0 1.5px #0B1F3A inset; }
+.dr-pick-head { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); padding: 6px 0 2px; }
+.dr-x { border: 0; background: #F3F5F7; color: #0B1F3A; width: 30px; height: 30px; border-radius: 50%; font-size: 14px; font-weight: 700; }
+.dr-opt { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 0; border: 0; border-bottom: 1px solid #eef2f0; background: none; font: inherit; font-size: 14.5px; color: var(--text); text-align: left; }
+.dr-opt .tx { flex: 1; display: flex; flex-direction: column; }
+.dr-opt .tx small { color: var(--text-3); font-size: 12px; }
+.dr-opt .ck { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #C9D2CE; flex: none; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 13px; font-weight: 800; }
+.dr-opt.on .ck { background: #0B1F3A; border-color: #0B1F3A; }
