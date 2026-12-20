@@ -2,6 +2,7 @@
 // HockeyMatchManager web — écrans et interactions.
 // Équivalent de MatchesHomeView, NewMatchView, LiveMatchView et des sheets associées.
 
+import * as Report from './report.js';
 import * as M from './model.js';
 import * as Sync from './sync.js';
 import * as Cal from './calendar.js';
@@ -1144,7 +1145,7 @@ async function readNamesFile(f) {
 
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 45;
+const APP_VERSION = 46;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }
@@ -1480,7 +1481,8 @@ function bigPlayerGrid(m, key, action, extraAttrs = '', selectedId = null) {
 
 // MARK: - Timeline et rapport (V4, 14/12/2026)
 
-const EV_COLORS = { cardGreen: '#1E9E55', cardYellow: '#E0B100', cardRed: '#D3392C' };
+const EV_COLORS = Report.EV_COLORS;
+const rpBadge = Report.rpBadge;
 
 function timelineSheetBody(m) {
   const showAll = !!ui.timelineAll;
@@ -1699,78 +1701,14 @@ function evRefreshTime(m) {
   if (h) h.textContent = evTimeHint(m);
 }
 
-function cardChips(c) {
-  const out = M.CARD_TYPES.filter((k) => c[k]).map((k) => `<span class="rp-cc"><span class="tl-card" style="background:${EV_COLORS[k]}"></span><span class="num">${c[k]}</span></span>`).join('');
-  return out || '<span class="num">0</span>';
-}
-
-/// Logo du club, ou ses initiales si le logo manque ou ne charge pas (hors ligne).
-function rpBadge(url, teamName, color) {
-  const club = Colors.clubOf(teamName) || teamName;
-  const ini = club.split(/\s+/).filter(Boolean).map((x) => x[0]).join('').slice(0, 3).toUpperCase();
-  return `<span class="rp-badge" style="color:${color}"><span>${esc(ini)}</span>${logoImg(url, 'logo rp-logo')}</span>`;
-}
-
 function reportSheetBody(m) {
-  const d = M.reportData(m);
-  const cA = Colors.teamColor(m, 'A'), cB = Colors.teamColor(m, 'B');
-  const meta = [m.info?.pool, m.info?.date ? m.info.date.split('-').reverse().join('/') + (m.info.time ? ' ' + m.info.time : '') : null, m.info?.venue].filter(Boolean).join(' · ');
-  const row = (f) => {
-    const color = f.side === 'A' ? cA : cB;
-    let mark = '';
-    if (f.type === 'goal') mark = `<span class="tl-sc" style="background:${color}">${f.score}</span>`;
-    else if (f.type === 'stroke') mark = '<span class="tl-pc">Stroke</span>';
-    else if (f.type === 'penaltyCorner') mark = '<span class="tl-pc">PC</span>';
-    else if (M.GK_TYPES.includes(f.type)) mark = '<span class="tl-pc gk">GK</span>';
-    else mark = `<span class="tl-card" style="background:${EV_COLORS[f.type]}"></span>`;
-    const label = (f.type === 'stroke' || f.type === 'penaltyCorner' ? esc(f.num || '') : esc(M.flowLabel(f.staff ? { ...f, num: f.staff } : f))).replace(/ \?$/, ' <b class="rp-q">?</b>') + (f.dur ? ` · ${esc(f.dur)}` : '');
-    const cell = `<span class="ev ${f.side === 'B' ? 'rt' : ''}">${mark}${label ? `<span class="what">${label}</span>` : ''}</span>`;
-    return `<div class="tv">${f.side === 'A' ? cell : '<span></span>'}<span class="t num">${esc(f.time)}</span>${f.side === 'B' ? cell : '<span></span>'}</div>`;
-  };
-  const flow = d.periods.map((p, i) => {
-    const list = d.flow.filter((f) => f.period === i);
-    if (!list.length && !(p.a || p.b)) return '';
-    return `<div class="tl-ph"><span>${esc(p.label)}</span><span class="num">${p.a} - ${p.b}</span></div>${list.map(row).join('')}`;
-  }).join('') || '<div class="rp-none">Aucun événement</div>';
-  const stat = (a, label, b) => `<div class="rp-row"><span class="num">${a}</span><span class="mid">${label}</span><span class="num">${b}</span></div>`;
-  const lineup = (team, list, color) => `
-    <div class="rp-team">
-      <div class="rp-team-h" style="background:${color}">${esc(team.name)} · ${list.length} joueur${list.length > 1 ? 's' : ''}</div>
-      <div class="rp-chips">${list.map((p) => `<span class="num">${p.number}${p.gk ? '<i>GK</i>' : ''}${p.c ? '<i>C</i>' : ''}</span>`).join('') || '<span class="rp-none">Aucun joueur</span>'}</div>
-    </div>`;
   return `
     <div class="topbar">
       <div class="side"></div>
       <h1>Rapport</h1>
       <div class="side right"><button class="linkbtn bold" data-action="close-sheet">OK</button></div>
     </div>
-    <div class="rp">
-      ${meta ? `<div class="rp-meta">${esc(meta)}</div>` : ''}
-      ${d.umpires.length ? `<div class="rp-meta">Arbitres : ${esc(d.umpires.join(', '))}</div>` : ''}
-      <div class="rp-score">
-        <span class="rp-tm" style="color:${cA}">${rpBadge(m.info?.logoA, m.teamA.name, cA)}${esc(m.teamA.name)}</span>
-        <span class="rp-n num">${d.score.a} - ${d.score.b}</span>
-        <span class="rp-tm" style="color:${cB}">${rpBadge(m.info?.logoB, m.teamB.name, cB)}${esc(m.teamB.name)}</span>
-      </div>
-      <table class="rp-qt">
-        <tr><th></th>${d.periods.map((p) => `<th>${esc(p.label)}</th>`).join('')}<th>Total</th></tr>
-        <tr><td style="color:${cA}">${esc(Colors.clubOf(m.teamA.name) || m.teamA.name)}</td>${d.periods.map((p) => `<td class="num">${p.a}</td>`).join('')}<td class="num"><b>${d.score.a}</b></td></tr>
-        <tr><td style="color:${cB}">${esc(Colors.clubOf(m.teamB.name) || m.teamB.name)}</td>${d.periods.map((p) => `<td class="num">${p.b}</td>`).join('')}<td class="num"><b>${d.score.b}</b></td></tr>
-      </table>
-      ${d.scorersA.length || d.scorersB.length ? `<div class="rp-top">
-        ${[d.scorersA, 'mid', d.scorersB].map((list) => list === 'mid' ? '<span class="mid">Buteurs</span>' : `<span class="rp-sc">${list.map((x) => `<span><b>${esc(x.num === '?' ? 'Buteur ?' : x.num)}</b> · ${x.goals} but${x.goals > 1 ? 's' : ''}</span>`).join('')}</span>`).join('')}
-      </div>` : ''}
-      <div class="rp-sec">Déroulé du match</div>
-      <div class="rp-flow">${flow}</div>
-      <div class="rp-sec">Stats</div>
-      ${stat(`${d.pcGoals.a}/${d.pcs.a}`, 'Penalty corners<small>convertis / obtenus</small>', `${d.pcGoals.b}/${d.pcs.b}`)}
-      ${stat(`${d.strokeGoals.a}/${d.strokes.a}`, 'Strokes<small>convertis / obtenus</small>', `${d.strokeGoals.b}/${d.strokes.b}`)}
-      <div class="rp-row"><span>${cardChips(d.cardsA)}</span><span class="mid">Cartons</span><span>${cardChips(d.cardsB)}</span></div>
-      <div class="rp-sec">Compositions</div>
-      ${lineup(m.teamA, d.lineupA, cA)}
-      ${lineup(m.teamB, d.lineupB, cB)}
-      <button class="tl-toggle" data-action="timeline">Timeline complète ›</button>
-    </div>
+    ${Report.reportHtml(m, { timelineButton: true })}
     <div class="row2">
       <button class="btn primary" data-action="share-image">Partager l'image</button>
       <button class="btn outline" data-action="copy-report">Copier le texte</button>

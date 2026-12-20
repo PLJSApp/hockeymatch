@@ -228,8 +228,13 @@ function draw(m, logos) {
     ctx.font = `500 30px ${SANS}`;
     ctx.fillText(name, x, y + 156);
   };
-  stat(W / 6, `${d.pcs.a} - ${d.pcs.b}`, 'PC');
-  stat(W / 2, `${d.strokes.a} - ${d.strokes.b}`, 'Strokes');
+  // Page parents : l'arbitre a pu masquer PC/strokes ou cartons (m.hiddenStats) ; on ne dessine pas de faux 0
+  const hid = m.hiddenStats || {};
+  if (!hid.pc) {
+    stat(W / 6, `${d.pcs.a} - ${d.pcs.b}`, 'PC');
+    stat(W / 2, `${d.strokes.a} - ${d.strokes.b}`, 'Strokes');
+  }
+  if (!hid.cards) {
   // Cartons : pastilles colorées + nombre, équipe A à gauche du tiret
   const cx = (W / 6) * 5;
   const parts = (c) => M.CARD_TYPES.filter((k) => c[k]).map((k) => ({ k, n: String(c[k]) }));
@@ -263,6 +268,7 @@ function draw(m, logos) {
   ctx.textAlign = 'center';
   ctx.font = `500 30px ${SANS}`;
   ctx.fillText('Cartons', cx, y + 156);
+  }
 
   // Pied
   ctx.fillStyle = '#7F8DA3';
@@ -292,7 +298,7 @@ async function build(m) {
 }
 
 function keyOf(m) {
-  return `${m.id}:${m.updatedAt || 0}:${m.events.length}`;
+  return `${m.id}:${m.updatedAt || 0}:${m.events.length}:${JSON.stringify(m.hiddenStats || {})}`;
 }
 
 /// À appeler à l'ouverture du rapport : l'image est prête au moment du tap.

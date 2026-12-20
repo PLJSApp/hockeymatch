@@ -1039,7 +1039,7 @@ export function flowLabel(f) {
 }
 
 /// Texte copié / partagé (WhatsApp) : numéros seulement, sans annulations, dans l'ordre du match.
-export function reportText(m) {
+export function reportText(m, opt = {}) {
   const d = reportData(m);
   const A = m.teamA.name, B = m.teamB.name;
   const L = [];
@@ -1064,7 +1064,11 @@ export function reportText(m) {
   if (!d.flow.length) { L.push(''); L.push('Aucun événement'); }
   L.push('');
   const cardTxt = (c) => [['cardGreen', 'V'], ['cardYellow', 'J'], ['cardRed', 'R']].filter(([k]) => c[k]).map(([k, l]) => `${c[k]}${l}`).join(' ') || '0';
-  L.push(`PC ${d.pcs.a}-${d.pcs.b} (convertis ${d.pcGoals.a}-${d.pcGoals.b}) · Strokes ${d.strokes.a}-${d.strokes.b} (convertis ${d.strokeGoals.a}-${d.strokeGoals.b}) · Cartons ${cardTxt(d.cardsA)} / ${cardTxt(d.cardsB)}`);
+  const statTxt = [
+    opt.hidePC ? null : `PC ${d.pcs.a}-${d.pcs.b} (convertis ${d.pcGoals.a}-${d.pcGoals.b}) · Strokes ${d.strokes.a}-${d.strokes.b} (convertis ${d.strokeGoals.a}-${d.strokeGoals.b})`,
+    opt.hideCards ? null : `Cartons ${cardTxt(d.cardsA)} / ${cardTxt(d.cardsB)}`,
+  ].filter(Boolean).join(' · ');
+  if (statTxt) L.push(statTxt);
   const lu = (arr) => arr.map((p) => `${p.number}${p.gk ? ' GK' : ''}${p.c ? ' C' : ''}`).join(', ');
   if (d.lineupA.length || d.lineupB.length) {
     L.push('');

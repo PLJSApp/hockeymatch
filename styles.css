@@ -769,3 +769,13 @@ body.direct .st.pause { color: #7A3500; }
 .rp-top .rp-sc { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
 .rp-top .rp-sc:last-child { align-items: flex-end; }
 .rp-row .mid small { display: block; font-size: 11px; color: var(--text-3); opacity: .8; }
+/* Rapport de fin de match côté parents (20/12/2026) */
+.sv-report { max-width: 640px; margin: 0 auto; padding: 8px 12px 24px; display: flex; flex-direction: column; gap: 10px; }
+.sv-rp-title { text-align: center; font-weight: 800; font-size: 17px; padding: 6px 0 0; }
+.sv-report .foot { text-align: center; }
+/* Petite balle de hockey pour les buteurs */
+.ball { width: 16px; height: 16px; color: #1F2A37; vertical-align: -2px; }
+.rp-scl { display: inline-flex; align-items: center; gap: 6px; }
+.rp-sc:last-child .rp-scl { flex-direction: row-reverse; }
+.balls { display: inline-flex; align-items: center; gap: 2px; }
+.ballx { font-size: 12.5px; font-weight: 700; margin-left: 2px; }

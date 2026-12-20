@@ -181,7 +181,7 @@ async function load() {
 }
 
 function status(m, s) {
-  if (M.isMatchFinished(m)) return '<span class="st">Terminé</span>';
+  if (M.isMatchFinished(m)) return '<span class="st">Terminé · Rapport ›</span>';
   if (M.isOnBreak(m)) return `<span class="st pause">${M.breakLabel(m)}</span>`;
   if (!M.hasStarted(m)) return `<span class="st">${esc(m.info?.time || 'À venir')}</span>`;
   const t = M.formatMMSS(M.clockSeconds(m, Date.now(), s.countdown !== false));
@@ -193,7 +193,7 @@ function row(r) {
   const m = M.matchFromSnapshot(s);
   const sc = M.currentScore(m);
   const pool = m.info?.pool ? m.info.pool.replace(/ (Indoor|Outdoor) - /, ' ').replace(/ - /g, ' · ') : '';
-  const chips = pushOn ? `<div class="dr-chips">${followChip(m, r.token)}</div>${pickPanel(m, r.token)}` : '';
+  const chips = pushOn && !M.isMatchFinished(m) ? `<div class="dr-chips">${followChip(m, r.token)}</div>${pickPanel(m, r.token)}` : '';
   return `
     <div class="dr-item">
     <a class="match-row" href="suivi.html?t=${encodeURIComponent(r.token)}&from=club">

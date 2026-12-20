@@ -5,6 +5,8 @@
 //  - instantanément par diffusion en direct quand l'arbitre saisit quelque chose.
 // Le chrono est recalculé ici à partir de l'heure de départ envoyée par l'arbitre.
 
+import * as Report from './report.js';
+import * as ShareImg from './share-image.js';
 import { patch } from './patch.js';
 import * as M from './model.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
@@ -95,6 +97,22 @@ function render() {
   const score = M.currentScore(m);
   const finished = M.isMatchFinished(m);
   const notStarted = M.isNotStarted(m) && !m.events.length;
+
+  // Match terminé : la page devient le rapport de fin de match (20/12/2026), numéros seulement
+  if (finished) {
+    const hidden = { pc: s.showPC === false, cards: s.showCards === false };
+    patch(app, `${backLink}
+      <div class="sv-report">
+        <div class="sv-rp-title">Rapport de fin de match</div>
+        ${Report.reportHtml(m, { hidePC: hidden.pc, hideCards: hidden.cards })}
+        <div class="row2">
+          <button class="btn primary" data-act="rp-image">Partager l'image</button>
+          <button class="btn outline" data-act="rp-copy">Copier le texte</button>
+        </div>
+        <div class="foot">Joueurs affichés par leur numéro uniquement · <a href="confidentialite.html">Confidentialité</a><br>Ce rapport reste disponible 24 heures après la fin du match.</div>
+      </div>`);
+    return;
+  }
   const clock = `${M.periodLabel(m)} · ${M.formatMMSS(M.clockSeconds(m, now, s.countdown !== false))}`;
 
   let status;
@@ -237,6 +255,39 @@ function render() {
     </div>
   `);
 }
+
+// Boutons du rapport (page parents)
+function reportMatch() {
+  const s = ui.snap;
+  const m = M.matchFromSnapshot(s);
+  m.hiddenStats = { pc: s.showPC === false, cards: s.showCards === false };
+  return m;
+}
+let toastTimer = null;
+function toast(msg) {
+  let t = document.getElementById('toast');
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); }
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+}
+app.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-act]');
+  if (!b || !ui.snap) return;
+  const m = reportMatch();
+  if (b.dataset.act === 'rp-copy') {
+    try { await navigator.clipboard.writeText(M.reportText(m, { hidePC: m.hiddenStats.pc, hideCards: m.hiddenStats.cards })); toast('Rapport copié'); }
+    catch { toast('Copie impossible sur ce navigateur'); }
+  } else if (b.dataset.act === 'rp-image') {
+    toast('Préparation de l\'image…');
+    try {
+      const res = await ShareImg.shareReportImage(m);
+      if (res === 'downloaded') toast('Image téléchargée');
+    } catch (err) {
+      if (err?.name === 'NotAllowedError') toast('Image prête : touche encore « Partager l\'image »');
+      else toast('Impossible de créer l\'image');
+    }
+  }
+});
 
 // MARK: - Démarrage
 
