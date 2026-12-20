@@ -805,10 +805,10 @@ export function scorersSummary(m, teamId) {
     count.set(num, (count.get(num) || 0) + 1);
   }
   const list = [...count].sort((x, y) => y[1] - x[1] || Number(x[0].slice(1)) - Number(y[0].slice(1))).map(([num, goals]) => ({ num, goals }));
-  if (unknown) list.push({ num: '?', goals: unknown });
+  if (unknown) list.push({ num: '#?', goals: unknown });
   return list;
 }
-export const scorersText = (list) => list.map((x) => `${x.num === '?' ? 'buteur ?' : x.num} (${x.goals} but${x.goals > 1 ? 's' : ''})`).join(', ');
+export const scorersText = (list) => list.map((x) => `${x.num} (${x.goals} but${x.goals > 1 ? 's' : ''})`).join(', ');
 
 // MARK: - Suspensions
 
@@ -1032,9 +1032,11 @@ export function reportData(m) {
 const FLOW_WORD = { goal: 'But', stroke: 'Stroke', penaltyCorner: 'PC', cardGreen: 'Vert', cardYellow: 'Jaune', cardRed: 'Rouge', gkOut: 'Gardien sorti', gkIn: 'Gardien rentré' };
 const ORIGIN_WORD = { pc: 'PC', stroke: 'stroke' };
 
-/// « But #9 », « Jaune #4 », « Stroke », « But ? »
+/// Numéro + origine d'un but, sans le mot « But » (la balle le remplace à l'écran) : « #9 (PC) », « #? »
+export const goalLabel = (f) => `${f.num || '#?'}${f.origin ? ` (${ORIGIN_WORD[f.origin]})` : ''}`;
+/// « But #9 », « Jaune #4 », « Stroke », « But #? »
 export function flowLabel(f) {
-  if (f.type === 'goal') return `But ${f.num || '?'}${f.origin ? ` (${ORIGIN_WORD[f.origin]})` : ''}`;
+  if (f.type === 'goal') return `But ${f.num || '#?'}${f.origin ? ` (${ORIGIN_WORD[f.origin]})` : ''}`;
   return f.num ? `${FLOW_WORD[f.type]} ${f.num}` : FLOW_WORD[f.type];
 }
 

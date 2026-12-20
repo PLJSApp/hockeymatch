@@ -182,7 +182,7 @@ function render() {
     let content;
     if (e.type === 'goal') {
       const orig = e.origin === 'pc' ? ' (PC)' : e.origin === 'stroke' ? ' (stroke)' : '';
-      content = `<span class="sv-goal" style="background:${c}">But${num ? ' ' + esc(num) : ''}${orig} <span>· ${running.a}-${running.b}</span></span>`;
+      content = `<span class="sv-goal" style="background:${c}">${Report.BALL}${esc(num || '#?')}${orig} <span>· ${running.a}-${running.b}</span></span>`;
       if (isA) running.a--; else running.b--;
     } else if (e.type.startsWith('card')) {
       content = isA ? `<span class="sv-ev">${esc(num || 'Carton')}${cardChip(e.type)}</span>` : `<span class="sv-ev">${cardChip(e.type)}${esc(num || 'Carton')}</span>`;
@@ -217,6 +217,10 @@ function render() {
         <div class="sv-stat"><b>${sg.a}/${st.a}</b><span class="hint" style="text-align:center">Strokes<br><small>convertis / obtenus</small></span><b style="text-align:right">${sg.b}/${st.b}</b></div>
       </div>`;
   }
+
+  // Buteurs : même liste que le rapport (une balle par but)
+  const sc = Report.scorersBlock({ scorersA: M.scorersSummary(m, m.teamA.id), scorersB: M.scorersSummary(m, m.teamB.id) });
+  if (sc) stats = `<div class="sv-card sv-scorers">${sc}</div>` + stats;
 
   const when = m.info?.date ? `${m.info.date.split('-').reverse().slice(0, 2).join('/')}${m.info.time ? ' ' + m.info.time : ''}` : '';
   const foot = [when, m.info?.venue].filter(Boolean).join(' · ');

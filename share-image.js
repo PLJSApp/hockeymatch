@@ -189,16 +189,25 @@ function draw(m, logos) {
         ctx.font = `600 36px ${SANS}`;
         ctx.textAlign = left ? 'left' : 'right';
         const tx = edge + dir * (mw + 16);
-        if (f.type === 'goal' && !f.num) {
-          // « But » en noir et « ? » en rouge, dans le bon ordre des deux côtés
-          const base = 'But ';
-          const wb = ctx.measureText(base).width, wq = ctx.measureText('?').width;
-          const x0 = left ? tx : tx - wb - wq;
+        if (f.type === 'goal') {
+          // La balle remplace le mot « But » (comme dans l'appli) ; « #? » en rouge si le buteur manque
+          const rest = M.goalLabel(f);
+          const missing = !f.num;
+          const r = 15, gap = 10;
+          const wt = ctx.measureText(rest).width;
+          const x0 = left ? tx : tx - (2 * r + gap + wt);
+          drawBall(ctx, x0 + r, cy, r);
           ctx.textAlign = 'left';
-          ctx.fillStyle = '#111816';
-          ctx.fillText(base, x0, cy + 1);
-          ctx.fillStyle = '#C8382B';
-          ctx.fillText('?', x0 + wb, cy + 1);
+          if (missing) {
+            const wq = ctx.measureText('#?').width;
+            ctx.fillStyle = '#C8382B';
+            ctx.fillText('#?', x0 + 2 * r + gap, cy + 1);
+            ctx.fillStyle = '#111816';
+            ctx.fillText(rest.slice(2), x0 + 2 * r + gap + wq, cy + 1);
+          } else {
+            ctx.fillStyle = '#111816';
+            ctx.fillText(rest, x0 + 2 * r + gap, cy + 1);
+          }
         } else {
           ctx.fillStyle = '#111816';
           ctx.fillText(txt, tx, cy + 1);
@@ -302,6 +311,20 @@ function keyOf(m) {
 }
 
 /// À appeler à l'ouverture du rapport : l'image est prête au moment du tap.
+/// Petite balle de hockey (même dessin que dans l'appli) : cercle et alvéoles groupées à droite
+function drawBall(ctx, cx, cy, r) {
+  const k = r / 10;
+  ctx.save();
+  ctx.strokeStyle = '#1F2A37';
+  ctx.lineWidth = 1.6 * k;
+  ctx.beginPath(); ctx.arc(cx, cy, 8.3 * k, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#1F2A37';
+  for (const [x, y] of [[12.6, 5.6], [14.6, 7.6], [11.8, 8.4], [14.9, 10.4], [12.4, 11.2], [14.2, 13.2], [11.6, 13.9], [12.6, 16]]) {
+    ctx.beginPath(); ctx.arc(cx + (x - 10) * k, cy + (y - 10) * k, 0.85 * k, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
 export function prepare(m) {
   const key = keyOf(m);
   if (!cache || cache.key !== key) cache = { key, promise: build(m) };

@@ -26,6 +26,13 @@ export function rpBadge(url, teamName, color) {
   return `<span class="rp-badge" style="color:${color}"><span>${esc(ini)}</span>${logoImg(url, 'logo rp-logo')}</span>`;
 }
 
+/// Liste des buteurs de chaque équipe, une balle par but (rapport et page des parents)
+export function scorersBlock(d) {
+  return d.scorersA.length || d.scorersB.length ? `<div class="rp-top">
+    ${[d.scorersA, 'mid', d.scorersB].map((list) => list === 'mid' ? '<span class="mid">Buteurs</span>' : `<span class="rp-sc">${list.map((x) => `<span class="rp-scl"><b${x.num === '#?' ? ' class="rp-q" title="Buteur non indiqué"' : ''}>${esc(x.num)}</b><span class="balls" title="${x.goals} but${x.goals > 1 ? 's' : ''}">${balls(x.goals)}</span></span>`).join('')}</span>`).join('')}
+  </div>` : '';
+}
+
 export function reportHtml(m, opt = {}) {
   const d = M.reportData(m);
   const cA = Colors.teamColor(m, 'A'), cB = Colors.teamColor(m, 'B');
@@ -38,7 +45,7 @@ export function reportHtml(m, opt = {}) {
     else if (f.type === 'penaltyCorner') mark = '<span class="tl-pc">PC</span>';
     else if (M.GK_TYPES.includes(f.type)) mark = '<span class="tl-pc gk">GK</span>';
     else mark = `<span class="tl-card" style="background:${EV_COLORS[f.type]}"></span>`;
-    const label = (f.type === 'stroke' || f.type === 'penaltyCorner' ? esc(f.num || '') : esc(M.flowLabel(f.staff ? { ...f, num: f.staff } : f))).replace(/ \?$/, ' <b class="rp-q">?</b>') + (f.dur ? ` · ${esc(f.dur)}` : '');
+    const label = (f.type === 'goal' ? `${BALL}${esc(M.goalLabel(f))}`.replace(/#\?/, '<b class="rp-q">#?</b>') : f.type === 'stroke' || f.type === 'penaltyCorner' ? esc(f.num || '') : esc(M.flowLabel(f.staff ? { ...f, num: f.staff } : f))) + (f.dur ? ` · ${esc(f.dur)}` : '');
     const cell = `<span class="ev ${f.side === 'B' ? 'rt' : ''}">${mark}${label ? `<span class="what">${label}</span>` : ''}</span>`;
     return `<div class="tv">${f.side === 'A' ? cell : '<span></span>'}<span class="t num">${esc(f.time)}</span>${f.side === 'B' ? cell : '<span></span>'}</div>`;
   };
@@ -67,9 +74,7 @@ export function reportHtml(m, opt = {}) {
         <tr><td style="color:${cA}">${esc(Colors.clubOf(m.teamA.name) || m.teamA.name)}</td>${d.periods.map((p) => `<td class="num">${p.a}</td>`).join('')}<td class="num"><b>${d.score.a}</b></td></tr>
         <tr><td style="color:${cB}">${esc(Colors.clubOf(m.teamB.name) || m.teamB.name)}</td>${d.periods.map((p) => `<td class="num">${p.b}</td>`).join('')}<td class="num"><b>${d.score.b}</b></td></tr>
       </table>
-      ${d.scorersA.length || d.scorersB.length ? `<div class="rp-top">
-        ${[d.scorersA, 'mid', d.scorersB].map((list) => list === 'mid' ? '<span class="mid">Buteurs</span>' : `<span class="rp-sc">${list.map((x) => `<span class="rp-scl"><b>${esc(x.num === '?' ? 'Buteur ?' : x.num)}</b><span class="balls" title="${x.goals} but${x.goals > 1 ? 's' : ''}">${balls(x.goals)}</span></span>`).join('')}</span>`).join('')}
-      </div>` : ''}
+      ${scorersBlock(d)}
       <div class="rp-sec">Déroulé du match</div>
       <div class="rp-flow">${flow}</div>
       ${opt.hidePC && opt.hideCards ? '' : '<div class="rp-sec">Stats</div>'}
