@@ -1144,7 +1144,7 @@ async function readNamesFile(f) {
 
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 44;
+const APP_VERSION = 45;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }
@@ -1763,10 +1763,8 @@ function reportSheetBody(m) {
       <div class="rp-sec">Déroulé du match</div>
       <div class="rp-flow">${flow}</div>
       <div class="rp-sec">Stats</div>
-      ${stat(d.pcs.a, 'Penalty corners', d.pcs.b)}
-      ${stat(d.pcGoals.a, 'PC convertis', d.pcGoals.b)}
-      ${stat(d.strokes.a, 'Strokes', d.strokes.b)}
-      ${stat(d.strokeGoals.a, 'Strokes convertis', d.strokeGoals.b)}
+      ${stat(`${d.pcGoals.a}/${d.pcs.a}`, 'Penalty corners<small>convertis / obtenus</small>', `${d.pcGoals.b}/${d.pcs.b}`)}
+      ${stat(`${d.strokeGoals.a}/${d.strokes.a}`, 'Strokes<small>convertis / obtenus</small>', `${d.strokeGoals.b}/${d.strokes.b}`)}
       <div class="rp-row"><span>${cardChips(d.cardsA)}</span><span class="mid">Cartons</span><span>${cardChips(d.cardsB)}</span></div>
       <div class="rp-sec">Compositions</div>
       ${lineup(m.teamA, d.lineupA, cA)}

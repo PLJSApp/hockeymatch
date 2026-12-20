@@ -191,14 +191,12 @@ function render() {
     const total = pcs.a + pcs.b;
     stats = `
       <div class="sv-card sv-stats">
-        <div class="sv-stat"><b style="color:${cA}">${pcs.a}</b>
-          <div><span class="hint">Penalty corners</span>
+        <div class="sv-stat"><b style="color:${cA}">${pg.a}/${pcs.a}</b>
+          <div><span class="hint">Penalty corners <small>(convertis / obtenus)</small></span>
             <div class="sv-bar">${total ? `<span style="flex:${pcs.a};background:${cA}"></span><span style="flex:${pcs.b};background:${cB}"></span>` : '<span style="flex:1;background:#E5E7EB"></span>'}</div>
           </div>
-          <b style="color:${cB};text-align:right">${pcs.b}</b></div>
-        <div class="sv-stat"><b>${pg.a}</b><span class="hint" style="text-align:center">PC convertis</span><b style="text-align:right">${pg.b}</b></div>
-        <div class="sv-stat"><b>${st.a}</b><span class="hint" style="text-align:center">Strokes</span><b style="text-align:right">${st.b}</b></div>
-        <div class="sv-stat"><b>${sg.a}</b><span class="hint" style="text-align:center">Strokes convertis</span><b style="text-align:right">${sg.b}</b></div>
+          <b style="color:${cB};text-align:right">${pg.b}/${pcs.b}</b></div>
+        <div class="sv-stat"><b>${sg.a}/${st.a}</b><span class="hint" style="text-align:center">Strokes<br><small>convertis / obtenus</small></span><b style="text-align:right">${sg.b}/${st.b}</b></div>
       </div>`;
   }
 
