@@ -159,7 +159,7 @@ function board() {
   if (s.showCards) {
     const back = returning(m, now);
     const ret = (teamId) => back.filter((e) => e.teamId === teamId)
-      .map((e) => `<div class="tb-return">${esc(e.staff && e.type === 'cardRed' ? 'UN JOUEUR' : (M.whoLabel(m, e) || 'JOUEUR').toUpperCase())} PEUT RENTRER</div>`).join('');
+      .map((e) => `<div class="tb-return">${esc(e.staff ? 'UN JOUEUR' : (M.whoLabel(m, e) || 'JOUEUR').toUpperCase())} PEUT RENTRER</div>`).join('');
     const susp = M.activeSuspensions(m, now);
     left = ret(m.teamA.id) + susp.filter((x) => x.teamId === m.teamA.id).map((x) => suspensionChip(m, x)).join('');
     right = ret(m.teamB.id) + susp.filter((x) => x.teamId === m.teamB.id).map((x) => suspensionChip(m, x)).join('');

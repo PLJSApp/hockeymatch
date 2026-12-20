@@ -281,14 +281,15 @@ function flashCardEnd(ids) {
   const evs = m.events.filter((e) => ids.includes(e.id));
   if (!evs.length) return null;
   // Rouge staff : la personne ne revient pas, mais l'équipe peut compléter après 4 min
-  const nums = evs.map((e) => (e.staff ? (e.type === 'cardRed' ? 'UN JOUEUR' : e.staff.toUpperCase()) : M.playerNumberLabel(m, e.teamId, e.playerId) || 'BANC'));
+  // Fin d'un carton staff : c'est un joueur qui peut rentrer (l'équipe se complète) ; au jaune, le coach revient au banc
+  const nums = evs.map((e) => (e.staff ? 'UN JOUEUR' : M.playerNumberLabel(m, e.teamId, e.playerId) || 'BANC'));
   const teams = [...new Set(evs.map((e) => M.teamName(m, e.teamId)))];
   const kinds = [...new Set(evs.map((e) => (e.type === 'cardGreen' ? 'vert' : e.type === 'cardRed' ? 'rouge (staff, 4 min)' : 'jaune')))];
   return {
     kind: 'card',
     top: teams.join(' · '),
     title: `${nums.join(' ET ')}\n${nums.length > 1 ? 'PEUVENT' : 'PEUT'} RENTRER`,
-    sub: `Fin du carton ${kinds.join(' et ')}`,
+    sub: `Fin du carton ${kinds.join(' et ')}${evs.some((e) => e.staff && e.type === 'cardYellow') ? ` · ${evs.filter((e) => e.staff && e.type === 'cardYellow').map((e) => e.staff).join(', ')} revient au banc` : ''}`,
   };
 }
 
@@ -1143,7 +1144,7 @@ async function readNamesFile(f) {
 
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 43;
+const APP_VERSION = 44;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }
@@ -1751,6 +1752,14 @@ function reportSheetBody(m) {
         <span class="rp-n num">${d.score.a} - ${d.score.b}</span>
         <span class="rp-tm" style="color:${cB}">${rpBadge(m.info?.logoB, m.teamB.name, cB)}${esc(m.teamB.name)}</span>
       </div>
+      <table class="rp-qt">
+        <tr><th></th>${d.periods.map((p) => `<th>${esc(p.label)}</th>`).join('')}<th>Total</th></tr>
+        <tr><td style="color:${cA}">${esc(Colors.clubOf(m.teamA.name) || m.teamA.name)}</td>${d.periods.map((p) => `<td class="num">${p.a}</td>`).join('')}<td class="num"><b>${d.score.a}</b></td></tr>
+        <tr><td style="color:${cB}">${esc(Colors.clubOf(m.teamB.name) || m.teamB.name)}</td>${d.periods.map((p) => `<td class="num">${p.b}</td>`).join('')}<td class="num"><b>${d.score.b}</b></td></tr>
+      </table>
+      ${d.scorersA.length || d.scorersB.length ? `<div class="rp-top">
+        ${[d.scorersA, 'mid', d.scorersB].map((list) => list === 'mid' ? '<span class="mid">Buteurs</span>' : `<span class="rp-sc">${list.map((x) => `<span><b>${esc(x.num === '?' ? 'Buteur ?' : x.num)}</b> · ${x.goals} but${x.goals > 1 ? 's' : ''}</span>`).join('')}</span>`).join('')}
+      </div>` : ''}
       <div class="rp-sec">Déroulé du match</div>
       <div class="rp-flow">${flow}</div>
       <div class="rp-sec">Stats</div>

@@ -794,6 +794,22 @@ export function scorePerPeriod(m) {
   return out;
 }
 
+/// Résumé des buteurs d'une équipe (20/12/2026) : numéros seulement, du plus de buts au moins, « ? » pour les buts sans buteur
+export function scorersSummary(m, teamId) {
+  const count = new Map();
+  let unknown = 0;
+  for (const e of m.events) {
+    if (!isValidEvent(e) || e.type !== 'goal' || e.teamId !== teamId) continue;
+    const num = e.playerId ? numOnly(m, teamId, e.playerId) : null;
+    if (!num) { unknown++; continue; }
+    count.set(num, (count.get(num) || 0) + 1);
+  }
+  const list = [...count].sort((x, y) => y[1] - x[1] || Number(x[0].slice(1)) - Number(y[0].slice(1))).map(([num, goals]) => ({ num, goals }));
+  if (unknown) list.push({ num: '?', goals: unknown });
+  return list;
+}
+export const scorersText = (list) => list.map((x) => `${x.num === '?' ? 'buteur ?' : x.num} (${x.goals} but${x.goals > 1 ? 's' : ''})`).join(', ');
+
 // MARK: - Suspensions
 
 export function cardDuration(m, e) {
@@ -998,6 +1014,8 @@ export function reportData(m) {
   return {
     score: currentScore(m),
     periods: scorePerPeriod(m),
+    scorersA: scorersSummary(m, m.teamA.id),
+    scorersB: scorersSummary(m, m.teamB.id),
     pcs: currentPCs(m),
     strokes: currentStrokes(m),
     pcGoals: convertedFor(m, 'pc'),
@@ -1029,6 +1047,9 @@ export function reportText(m) {
   const meta = [m.info?.pool, m.info?.date ? m.info.date.split('-').reverse().join('/') + (m.info.time ? ' ' + m.info.time : '') : null, m.info?.venue].filter(Boolean);
   if (meta.length) L.push(meta.join(' · '));
   if (d.umpires.length) L.push(`Arbitres : ${d.umpires.join(', ')}`);
+  L.push(`Par période : ${d.periods.map((p) => `${p.label} ${p.a}-${p.b}`).join(' · ')}`);
+  if (d.scorersA.length) L.push(`Buteurs ${A} : ${scorersText(d.scorersA)}`);
+  if (d.scorersB.length) L.push(`Buteurs ${B} : ${scorersText(d.scorersB)}`);
   d.periods.forEach((p, i) => {
     const list = d.flow.filter((f) => f.period === i);
     if (!list.length && !(p.a || p.b)) return;

@@ -754,3 +754,17 @@ body.direct .st.pause { color: #7A3500; }
 .staff-roles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .staff-roles .btn { height: 52px; font-weight: 700; }
 .staff-prev { display: flex; justify-content: space-between; align-items: center; height: 52px; }
+/* Rapport : buts par période et meilleur buteur (20/12/2026) */
+.rp-qt { width: calc(100% - 24px); border-collapse: collapse; margin: 4px 12px 2px; font-size: 13.5px; }
+.rp-qt th { font-size: 11.5px; color: var(--text-3); font-weight: 700; text-align: center; padding: 2px 4px; }
+.rp-qt td { text-align: center; padding: 3px 4px; border-top: 1px solid #eef2f0; }
+.rp-qt td:first-child { text-align: left; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
+.rp-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; font-size: 13.5px; padding: 6px 12px; }
+.rp-top > span:last-child { text-align: right; }
+.rp-top .mid { font-size: 11.5px; color: var(--text-3); text-transform: uppercase; letter-spacing: .04em; }
+.rp-scorers { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; padding: 8px 12px 4px; margin: 4px 12px 0; border-top: 1px solid #eef2f0; font-size: 14px; }
+.rp-sc-h { grid-column: 1 / -1; font-size: 11.5px; color: var(--text-3); text-transform: uppercase; letter-spacing: .04em; font-weight: 700; }
+.rp-sc-col { display: flex; flex-direction: column; gap: 3px; }
+.rp-sc-col:last-child { text-align: right; }
+.rp-top .rp-sc { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+.rp-top .rp-sc:last-child { align-items: flex-end; }
