@@ -280,9 +280,10 @@ function flashCardEnd(ids) {
   if (!m) return null;
   const evs = m.events.filter((e) => ids.includes(e.id));
   if (!evs.length) return null;
-  const nums = evs.map((e) => M.playerNumberLabel(m, e.teamId, e.playerId) || 'BANC');
+  // Rouge staff : la personne ne revient pas, mais l'équipe peut compléter après 4 min
+  const nums = evs.map((e) => (e.staff ? (e.type === 'cardRed' ? 'UN JOUEUR' : e.staff.toUpperCase()) : M.playerNumberLabel(m, e.teamId, e.playerId) || 'BANC'));
   const teams = [...new Set(evs.map((e) => M.teamName(m, e.teamId)))];
-  const kinds = [...new Set(evs.map((e) => (e.type === 'cardGreen' ? 'vert' : 'jaune')))];
+  const kinds = [...new Set(evs.map((e) => (e.type === 'cardGreen' ? 'vert' : e.type === 'cardRed' ? 'rouge (staff, 4 min)' : 'jaune')))];
   return {
     kind: 'card',
     top: teams.join(' · '),
@@ -291,19 +292,64 @@ function flashCardEnd(ids) {
   };
 }
 
-function recordCard(m, team, type, playerId, duration) {
-  M.addEvent(m, type, { teamId: team.id, playerId, durationSeconds: duration });
+function recordCard(m, team, type, playerId, duration, staff = null) {
+  M.addEvent(m, type, { teamId: team.id, playerId, durationSeconds: duration, staff: staff?.staff, staffName: staff?.staffName });
   // Carton remplacé (2e vert → jaune, 2e jaune → rouge) : pas d'alerte « peut rentrer » pour l'ancien
   for (const id of M.finishedTimedCardIds(m)) ui.alertedCards?.add(id);
   commit(m);
-  const who = M.playerNumberLabel(m, team.id, playerId);
+  const who = staff ? M.staffFull(staff) : M.playerNumberLabel(m, team.id, playerId);
   toast(`${M.eventTitle({ type })}${who ? ' ' + who : ''} · ${Colors.clubOf(team.name) || team.name}`);
   ui.sheet = null;
   renderSheet();
   tick();
 }
 
+// Carton au staff : choix de la personne (fonction + nom facultatif)
+function staffCardBody(m, team, s) {
+  const yellow = s.type === 'cardYellow';
+  const already = M.staffCarded(m, team.id);
+  const count = (c) => { const y = c.cards.filter((t) => t === 'cardYellow').length, r = c.cards.includes('cardRed'); return r ? 'rouge' : y ? `${y} jaune${y > 1 ? 's' : ''}` : ''; };
+  return `
+    <div class="topbar">
+      <div class="side"><button class="linkbtn" data-action="card-staff-back">‹ Retour</button></div>
+      <h1>${yellow ? 'Jaune' : 'Rouge'} · staff</h1>
+      <div class="side right"></div>
+    </div>
+    <span class="hint" style="text-align:center">${esc(team.name)}</span>
+    ${yellow ? `
+      <div class="panel stepper">
+        <span class="val">Durée : <b class="num">${M.formatMMSS(s.staffDur)}</b> · l'équipe joue à un de moins</span>
+        <span class="ctrl">
+          <button data-action="card-staff-dur" data-d="-30" aria-label="Moins 30 secondes" ${s.staffDur <= 120 ? 'disabled' : ''}>−</button>
+          <button data-action="card-staff-dur" data-d="30" aria-label="Plus 30 secondes">+</button>
+        </span>
+      </div>` : `<div class="rule-note">Rouge staff (art. 34 RBHA) : la personne quitte la salle et l'équipe joue 4 minutes à un de moins.</div>`}
+    ${already.length ? `
+      <div class="step-title">Déjà sanctionné dans ce match</div>
+      ${already.map((c, i) => `<button class="btn block staff-prev" data-action="card-staff-prev" data-i="${i}"><b>${esc(M.staffFull(c))}</b><span class="hint">${count(c)}</span></button>`).join('')}` : ''}
+    <div class="step-title">${already.length ? 'Ou une autre personne' : 'Qui ?'} · le tap enregistre le carton</div>
+    <input class="input" id="staff-name" placeholder="Nom (facultatif, seulement dans ton rapport)" autocomplete="off" value="${esc(s.staffName || '')}">
+    <div class="staff-roles">
+      ${M.STAFF_ROLES.map((r) => `<button class="btn" data-action="card-staff-pick" data-role="${esc(r)}">${esc(r)}</button>`).join('')}
+    </div>`;
+}
+
 // MARK: - Verrou anti-poche
+
+function giveStaffCard(staff) {
+  const m = currentMatch();
+  const sh = ui.sheet;
+  if (!sh?.team || sh.type === 'cardGreen') return;
+  const team = sh.team === 'A' ? m.teamA : m.teamB;
+  // Deux jaunes pour la même personne (fonction + nom) = rouge
+  const prev = M.previousSameCard(m, team.id, null, sh.type, staff);
+  if (prev) {
+    ui.sheet = { kind: 'second-card', team: sh.team, type: sh.type, playerId: null, staff, duration: sh.staffDur, prev, upDuration: 120 };
+    renderSheet();
+    return;
+  }
+  recordCard(m, team, sh.type, null, sh.type === 'cardYellow' ? sh.staffDur : null, staff);
+}
 
 const LOCK_ALLOWED = new Set(['lock-help']); // seule action possible écran verrouillé (le déverrouillage se fait par appui long)
 function setLocked(on) {
@@ -1097,7 +1143,7 @@ async function readNamesFile(f) {
 
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 42;
+const APP_VERSION = 43;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }
@@ -1272,7 +1318,7 @@ function teamInfoHtml(m, key, now) {
   const susp = M.activeSuspensions(m, now).filter((x) => x.teamId === team.id).map((x) => {
     const cls = x.type === 'cardGreen' ? 'cb-green' : x.type === 'cardYellow' ? 'cb-yellow' : 'cb-red';
     const rem = x.remainingSeconds == null ? '∞' : M.formatMMSS(x.remainingSeconds);
-    return `<div class="cardbadge ${cls}"><span class="chip"></span><b>${esc(M.playerNumberLabel(m, x.teamId, x.playerId))}</b><span class="rem num">${rem}</span></div>`;
+    return `<div class="cardbadge ${cls}"><span class="chip"></span><b>${esc(M.whoLabel(m, x))}</b><span class="rem num">${rem}</span></div>`;
   }).join('');
   return `
     <div class="lv-card">
@@ -1464,7 +1510,7 @@ function timelineSheetBody(m) {
     }
     const side = e.teamId === m.teamA.id ? 'A' : 'B';
     const color = side === 'A' ? cA : cB;
-    const who = M.playerLabel(m, e.teamId, e.playerId);
+    const who = e.staff ? M.staffFull(e) : M.playerLabel(m, e.teamId, e.playerId);
     let mark = '', text = '';
     if (e.type === 'goal') {
       mark = valid ? `<span class="tl-sc" style="background:${color}">${scoreAfter.get(e.id) || ''}</span>` : '<span class="tl-tag">But</span>';
@@ -1535,7 +1581,7 @@ function evEditBody(m) {
     </div>`;
 
   if (voided) {
-    const who = M.playerNumberLabel(m, e.teamId, e.playerId);
+    const who = M.whoLabel(m, e);
     return `${top}
       <div class="ev-void">
         <b>${esc(M.eventTitle(e))} annulé</b>
@@ -1600,7 +1646,7 @@ function evEditBody(m) {
 
 function evSnapText(m, x) {
   const team = x.teamId === m.teamB.id ? m.teamB : m.teamA;
-  const who = M.playerNumberLabel(m, x.teamId, x.playerId);
+  const who = M.whoLabel(m, x);
   const dur = x.type === 'cardYellow' && x.durationSeconds ? ' ' + M.minutesLabel(x.durationSeconds) : '';
   return `${EV_TYPE_LABEL[x.type] || x.type}${dur} ${Colors.clubOf(team.name) || team.name}${who ? ' ' + who : ''} · ${M.periodLabelFromIndex(m, x.periodIndex)} ${M.formatMMSS(x.secondsIntoPeriod)}`;
 }
@@ -1676,7 +1722,7 @@ function reportSheetBody(m) {
     else if (f.type === 'penaltyCorner') mark = '<span class="tl-pc">PC</span>';
     else if (M.GK_TYPES.includes(f.type)) mark = '<span class="tl-pc gk">GK</span>';
     else mark = `<span class="tl-card" style="background:${EV_COLORS[f.type]}"></span>`;
-    const label = (f.type === 'stroke' || f.type === 'penaltyCorner' ? esc(f.num || '') : esc(M.flowLabel(f))).replace(/ \?$/, ' <b class="rp-q">?</b>') + (f.dur ? ` · ${esc(f.dur)}` : '');
+    const label = (f.type === 'stroke' || f.type === 'penaltyCorner' ? esc(f.num || '') : esc(M.flowLabel(f.staff ? { ...f, num: f.staff } : f))).replace(/ \?$/, ' <b class="rp-q">?</b>') + (f.dur ? ` · ${esc(f.dur)}` : '');
     const cell = `<span class="ev ${f.side === 'B' ? 'rt' : ''}">${mark}${label ? `<span class="what">${label}</span>` : ''}</span>`;
     return `<div class="tv">${f.side === 'A' ? cell : '<span></span>'}<span class="t num">${esc(f.time)}</span>${f.side === 'B' ? cell : '<span></span>'}</div>`;
   };
@@ -1756,7 +1802,7 @@ function renderSheet() {
 
     case 'second-card': {
       const team = s.team === 'A' ? m.teamA : m.teamB;
-      const num = M.playerNumberLabel(m, team.id, s.playerId);
+      const num = s.staff ? M.staffFull(s.staff) : M.playerNumberLabel(m, team.id, s.playerId);
       const green = s.type === 'cardGreen';
       const when = `${M.periodLabelFromIndex(m, s.prev.periodIndex ?? 0)} à ${M.formatMMSS(s.prev.secondsIntoPeriod ?? 0)}`;
       body = green ? `
@@ -1775,9 +1821,9 @@ function renderSheet() {
         <button class="btn block" data-action="close-sheet">Annuler</button>` : `
         <h2 style="padding-top:12px"><span class="sc-card r"></span>Rouge pour ${esc(num)}</h2>
         <span class="hint">${esc(team.name)} · deuxième jaune (le premier en ${when})</span>
-        <div class="rule-note">Règle RBHA : un deuxième jaune = rouge, le joueur est exclu et quitte les installations.</div>
+        <div class="rule-note">${s.staff ? 'Deuxième jaune pour la même personne = rouge : elle quitte la salle et l\'équipe joue 4 minutes à un de moins.' : 'Règle RBHA : un deuxième jaune = rouge, le joueur est exclu et quitte les installations.'}</div>
         <button class="btn block sc-up r" style="height:50px" data-action="second-card-go" data-v="upgrade">Donner le rouge</button>
-        <button class="linkbtn sc-same" data-action="second-card-go" data-v="same">Jaune quand même (exception : jaune capitaine + jaune personnel)</button>
+        ${s.staff ? '' : '<button class="linkbtn sc-same" data-action="second-card-go" data-v="same">Jaune quand même (exception : jaune capitaine + jaune personnel)</button>'}
         <button class="btn block" data-action="close-sheet">Annuler</button>`;
       break;
     }
@@ -1795,7 +1841,7 @@ function renderSheet() {
         <span class="hint" style="font-size:14px">Il reste <b class="num">${clockLeftText(m)}</b> au chrono.${brk ? ` La pause de ${brk >= 60 && brk % 60 === 0 ? brk / 60 + ' min' : M.formatMMSS(brk)} démarrera.` : ''}</span>
         ${susp.length ? `
           <div class="hint">Suspensions en cours</div>
-          ${susp.map((x) => `<div class="period-susp" data-type="${x.type}"><span class="chip-card"></span><b>${esc(M.playerNumberLabel(m, x.teamId, x.playerId) || 'Banc')}</b><span>${esc(M.teamName(m, x.teamId))}</span><span class="num" style="margin-left:auto">${M.formatMMSS(x.remainingSeconds)}</span></div>`).join('')}
+          ${susp.map((x) => `<div class="period-susp" data-type="${x.type}"><span class="chip-card"></span><b>${esc(M.whoLabel(m, x) || 'Banc')}</b><span>${esc(M.teamName(m, x.teamId))}</span><span class="num" style="margin-left:auto">${M.formatMMSS(x.remainingSeconds)}</span></div>`).join('')}
           <div class="hint">Elles continuent en ${next} avec leur temps restant.</div>` : ''}
         <button class="btn primary block" style="height:48px" data-action="next-period-confirm">Terminer ${M.periodLabel(m)}</button>
         <button class="btn block" data-action="close-sheet">Continuer ${M.periodLabel(m)}</button>`;
@@ -1903,6 +1949,7 @@ function renderSheet() {
 
     case 'card': {
       const team = s.team === 'A' ? m.teamA : s.team === 'B' ? m.teamB : null;
+      if (team && s.staffStep) { body = staffCardBody(m, team, s); break; }
       const fmt = M.formatOf(m);
       const types = [
         ['cardGreen', 'Vert · ' + M.formatMMSS(fmt.green).replace(/^0/, ''), '#16A34A'],
@@ -1935,7 +1982,8 @@ function renderSheet() {
         ${team ? `
           <div class="step-title">2. Joueur · le tap enregistre le carton</div>
           ${bigPlayerGrid(m, s.team, 'card-pick')}
-          <button class="btn block" style="height:50px" data-action="card-pick" data-id="">Sans joueur (banc, staff)</button>` : '<div class="hint" style="text-align:center">Choisis d\'abord l\'équipe.</div>'}`;
+          ${s.type !== 'cardGreen' ? '<button class="btn block staff-btn" style="height:54px" data-action="card-staff">Coach / staff</button>' : '<div class="hint" style="text-align:center">Pas de carton vert pour le staff.</div>'}
+          <button class="linkbtn" style="display:block;margin:4px auto" data-action="card-pick" data-id="">Joueur sans numéro</button>` : '<div class="hint" style="text-align:center">Choisis d\'abord l\'équipe.</div>'}`;
       break;
     }
 
@@ -2445,6 +2493,26 @@ const actions = {
     }
     recordCard(m, team, sh.type, playerId, sh.type === 'cardYellow' ? sh.duration : null);
   },
+  'card-staff': () => {
+    if (!ui.sheet) return;
+    ui.sheet.staffStep = true;
+    ui.sheet.staffDur = M.STAFF_YELLOW_SECONDS;
+    renderSheet();
+  },
+  'card-staff-back': () => { if (ui.sheet) { ui.sheet.staffStep = false; renderSheet(); } },
+  'card-staff-dur': (d) => {
+    if (!ui.sheet) return;
+    ui.sheet.staffName = document.getElementById('staff-name')?.value || '';
+    ui.sheet.staffDur = Math.max(120, Math.min(600, ui.sheet.staffDur + Number(d.d)));
+    renderSheet();
+  },
+  'card-staff-pick': (d) => giveStaffCard({ staff: d.role, staffName: (document.getElementById('staff-name')?.value || '').trim() }),
+  'card-staff-prev': (d) => {
+    const m = currentMatch();
+    const team = ui.sheet.team === 'A' ? m.teamA : m.teamB;
+    const c = M.staffCarded(m, team.id)[Number(d.i)];
+    if (c) giveStaffCard({ staff: c.staff, staffName: c.staffName });
+  },
   'second-card-go': (d) => {
     const m = currentMatch();
     const s = ui.sheet;
@@ -2453,7 +2521,7 @@ const actions = {
     let type = s.type;
     if (d.v === 'upgrade') type = s.type === 'cardGreen' ? 'cardYellow' : 'cardRed';
     const duration = type === 'cardYellow' ? (s.type === 'cardYellow' ? s.duration : s.upDuration) : null;
-    recordCard(m, team, type, s.playerId, duration);
+    recordCard(m, team, type, s.playerId, duration, s.staff || null);
   },
 
   // Annulation

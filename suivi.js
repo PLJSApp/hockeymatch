@@ -142,7 +142,7 @@ function render() {
   if (s.showCards) {
     const all = M.activeSuspensions(m, now);
     const side = (teamId) => all.filter((x) => x.teamId === teamId).map((x) => `
-      <span class="sv-susp">${cardChip(x.type)}<b>${esc(M.playerNumberLabel(m, x.teamId, x.playerId) || '?')}</b><span class="hint">${x.type === 'cardRed' ? 'exclu' : 'suspendu'}</span><b class="num rem">${x.remainingSeconds == null ? '' : M.formatMMSS(x.remainingSeconds)}</b></span>`).join('');
+      <span class="sv-susp">${cardChip(x.type)}<b>${esc(M.whoLabel(m, x) || '?')}</b><span class="hint">${x.type === 'cardRed' ? 'exclu' : 'suspendu'}</span><b class="num rem">${x.remainingSeconds == null ? '' : M.formatMMSS(x.remainingSeconds)}</b></span>`).join('');
     const a = side(m.teamA.id);
     const b = side(m.teamB.id);
     if (a || b) suspHtml = `<div class="sv-susps"><div>${a}</div><div>${b}</div></div>`;
@@ -160,7 +160,7 @@ function render() {
     }
     const isA = e.teamId === m.teamA.id;
     const c = colorOf(e.teamId);
-    const num = M.playerNumberLabel(m, e.teamId, e.playerId);
+    const num = M.whoLabel(m, e);
     let content;
     if (e.type === 'goal') {
       const orig = e.origin === 'pc' ? ' (PC)' : e.origin === 'stroke' ? ' (stroke)' : '';

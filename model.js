@@ -648,6 +648,7 @@ export function makeEvent(m, type, opts = {}, now = Date.now()) {
     durationSeconds: opts.durationSeconds ?? null,
     voidedByEventId: null,
     note: opts.note ?? null,
+    ...(opts.staff ? { staff: opts.staff, staffName: opts.staffName || '' } : {}),
   };
 }
 
@@ -798,7 +799,35 @@ export function scorePerPeriod(m) {
 export function cardDuration(m, e) {
   if (e.type === 'cardGreen') return formatOf(m).green;
   if (e.type === 'cardYellow') return e.durationSeconds ?? m.yellowDefaultSeconds;
+  if (e.type === 'cardRed' && e.staff) return STAFF_RED_SECONDS; // rouge staff : 4 min à un de moins (art. 34 RBHA)
   return null;
+}
+
+// Cartons au staff (20/12/2026) : e.staff = fonction (« Coach »…), e.staffName = nom facultatif (rapport seulement).
+// Jaune : 2 min par défaut, l'équipe joue à un de moins. Rouge : 4 min à un de moins, la personne quitte la salle.
+// Pas de vert pour le staff. Deux jaunes se comptent par personne (fonction + nom).
+export const STAFF_ROLES = ['Coach', 'Coach adjoint', 'Manager', 'Kiné', 'Médecin'];
+export const STAFF_YELLOW_SECONDS = 120;
+export const STAFF_RED_SECONDS = 240;
+export const staffKey = (e) => `${(e.staff || '').trim().toLowerCase()}|${(e.staffName || '').trim().toLowerCase()}`;
+/// Libellé court d'un carton (événement ou suspension) : « #5 » pour un joueur, « Coach » pour le staff
+export function whoLabel(m, x) {
+  if (x.staff) return x.staff;
+  return playerNumberLabel(m, x.teamId, x.playerId);
+}
+/// Libellé complet pour le rapport et l'écran de l'arbitre : « Coach Dupont »
+export const staffFull = (e) => [e.staff, e.staffName].filter(Boolean).join(' ');
+/// Membres du staff déjà sanctionnés dans ce match pour cette équipe (pour retrouver la même personne)
+export function staffCarded(m, teamId) {
+  const seen = new Map();
+  for (const e of sortedEventsOldestFirst(m)) {
+    if (!isValidEvent(e) || !e.staff || e.teamId !== teamId || !CARD_TYPES.includes(e.type)) continue;
+    const k = staffKey(e);
+    const cur = seen.get(k) || { staff: e.staff, staffName: e.staffName || '', cards: [] };
+    cur.cards.push(e.type);
+    seen.set(k, cur);
+  }
+  return [...seen.values()];
 }
 
 export function activeSuspensions(m, now = Date.now()) {
@@ -809,7 +838,10 @@ export function activeSuspensions(m, now = Date.now()) {
     if (e.type === 'cardGreen' || e.type === 'cardYellow') {
       if (isSuperseded(m, e)) continue;
       const remaining = playedAtEvent(m, e) + cardDuration(m, e) - nowPlayed;
-      if (remaining > 0) result.push({ id: e.id, teamId: e.teamId, playerId: e.playerId, type: e.type, remainingSeconds: remaining });
+      if (remaining > 0) result.push({ id: e.id, teamId: e.teamId, playerId: e.playerId, staff: e.staff || null, type: e.type, remainingSeconds: remaining });
+    } else if (e.type === 'cardRed' && e.staff) {
+      const remaining = playedAtEvent(m, e) + STAFF_RED_SECONDS - nowPlayed;
+      if (remaining > 0) result.push({ id: e.id, teamId: e.teamId, playerId: null, staff: e.staff, type: e.type, remainingSeconds: remaining });
     } else if (e.type === 'cardRed') {
       result.push({ id: e.id, teamId: e.teamId, playerId: e.playerId, type: e.type, remainingSeconds: null });
     }
@@ -822,15 +854,26 @@ const CARD_LEVEL = { cardGreen: 1, cardYellow: 2, cardRed: 3 };
 /// Un vert ou un jaune est remplacé par un carton plus sévère donné ensuite au même joueur
 /// (2e vert transformé en jaune, 2e jaune en rouge) : sa suspension s'arrête, seule la nouvelle compte.
 export function isSuperseded(m, e) {
-  if (!e.playerId || !CARD_LEVEL[e.type]) return false;
+  if (!CARD_LEVEL[e.type]) return false;
   const at = playedAtEvent(m, e);
+  if (e.staff) {
+    const k = staffKey(e);
+    return m.events.some((x) => x !== e && isValidEvent(x) && x.teamId === e.teamId && x.staff && staffKey(x) === k
+      && (CARD_LEVEL[x.type] || 0) > CARD_LEVEL[e.type] && playedAtEvent(m, x) >= at);
+  }
+  if (!e.playerId) return false;
   return m.events.some((x) => x !== e && isValidEvent(x) && x.teamId === e.teamId && x.playerId === e.playerId
     && (CARD_LEVEL[x.type] || 0) > CARD_LEVEL[e.type] && playedAtEvent(m, x) >= at);
 }
 
 /// Carton déjà reçu par ce joueur, du même type, dans ce match (vert ou jaune ; jamais pour « sans joueur »).
-export function previousSameCard(m, teamId, playerId, type) {
-  if (!playerId || (type !== 'cardGreen' && type !== 'cardYellow')) return null;
+export function previousSameCard(m, teamId, playerId, type, staff = null) {
+  if (type !== 'cardGreen' && type !== 'cardYellow') return null;
+  if (staff) {
+    const k = staffKey(staff);
+    return m.events.find((e) => isValidEvent(e) && e.type === type && e.teamId === teamId && e.staff && staffKey(e) === k) || null;
+  }
+  if (!playerId) return null;
   return m.events.find((e) => isValidEvent(e) && e.type === type && e.teamId === teamId && e.playerId === playerId) || null;
 }
 
@@ -838,7 +881,7 @@ export function previousSameCard(m, teamId, playerId, type) {
 export function finishedTimedCardIds(m, now = Date.now()) {
   const nowPlayed = playedSeconds(m, now);
   return m.events
-    .filter((e) => isValidEvent(e) && (e.type === 'cardGreen' || e.type === 'cardYellow'))
+    .filter((e) => isValidEvent(e) && (e.type === 'cardGreen' || e.type === 'cardYellow' || (e.type === 'cardRed' && e.staff)))
     .filter((e) => isSuperseded(m, e) || nowPlayed >= playedAtEvent(m, e) + cardDuration(m, e))
     .map((e) => e.id);
 }
@@ -946,8 +989,9 @@ export function reportData(m) {
     .filter((e) => e.teamId && (e.type === 'goal' || e.type === 'stroke' || e.type === 'penaltyCorner' || CARD_TYPES.includes(e.type) || GK_TYPES.includes(e.type)))
     .map((e) => ({
       period: e.periodIndex, side: side(e), type: e.type, time: formatMMSS(e.secondsIntoPeriod),
-      num: numOnly(m, e.teamId, e.playerId),
+      num: e.staff || numOnly(m, e.teamId, e.playerId), // staff : la fonction seulement (texte et image partagés)
       score: e.type === 'goal' ? scoreAfter.get(e.id) : null,
+      staff: e.staff ? staffFull(e) : null,
       origin: e.type === 'goal' && (e.origin === 'pc' || e.origin === 'stroke') ? e.origin : null,
       dur: CARD_TYPES.includes(e.type) && e.type !== 'cardRed' ? minutesLabel(cardDuration(m, e)) : null,
     }));
@@ -1051,7 +1095,7 @@ export function publicSnapshot(m, opts = {}) {
     info: m.info ? { date: m.info.date, time: m.info.time, pool: m.info.pool, venue: m.info.venue, logoA: m.info.logoA, logoB: m.info.logoB } : null,
     events: m.events
       .filter((e) => isValidEvent(e) && allowed.has(e.type))
-      .map((e) => ({ ...e, note: null, origin: showPC ? (e.origin || null) : null })),
+      .map((e) => ({ ...e, note: null, staffName: null, origin: showPC ? (e.origin || null) : null })),
   };
 }
 
