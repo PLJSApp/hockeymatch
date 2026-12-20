@@ -796,16 +796,18 @@ export function scorePerPeriod(m) {
 
 /// Résumé des buteurs d'une équipe (20/12/2026) : numéros seulement, du plus de buts au moins, « ? » pour les buts sans buteur
 export function scorersSummary(m, teamId) {
-  const count = new Map();
-  let unknown = 0;
-  for (const e of m.events) {
+  // origins : l'origine de chaque but, dans l'ordre du match ('pc', 'stroke' ou null) pour dessiner la bonne balle
+  const by = new Map();
+  for (const e of sortedEventsOldestFirst(m)) {
     if (!isValidEvent(e) || e.type !== 'goal' || e.teamId !== teamId) continue;
-    const num = e.playerId ? numOnly(m, teamId, e.playerId) : null;
-    if (!num) { unknown++; continue; }
-    count.set(num, (count.get(num) || 0) + 1);
+    const num = (e.playerId && numOnly(m, teamId, e.playerId)) || '#?';
+    if (!by.has(num)) by.set(num, []);
+    by.get(num).push(e.origin === 'pc' || e.origin === 'stroke' ? e.origin : null);
   }
-  const list = [...count].sort((x, y) => y[1] - x[1] || Number(x[0].slice(1)) - Number(y[0].slice(1))).map(([num, goals]) => ({ num, goals }));
-  if (unknown) list.push({ num: '#?', goals: unknown });
+  const list = [...by].filter(([num]) => num !== '#?')
+    .sort((x, y) => y[1].length - x[1].length || Number(x[0].slice(1)) - Number(y[0].slice(1)))
+    .map(([num, origins]) => ({ num, goals: origins.length, origins }));
+  if (by.has('#?')) list.push({ num: '#?', goals: by.get('#?').length, origins: by.get('#?') });
   return list;
 }
 export const scorersText = (list) => list.map((x) => `${x.num} (${x.goals} but${x.goals > 1 ? 's' : ''})`).join(', ');
@@ -954,6 +956,7 @@ export function goalHistory(m, teamId) {
       eventId: e.id,
       timeLabel: eventTimeLabel(m, e),
       scorerLabel: playerLabel(m, teamId, e.playerId) || '—',
+      origin: e.origin === 'pc' || e.origin === 'stroke' ? e.origin : null,
     }));
 }
 

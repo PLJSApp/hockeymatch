@@ -1145,7 +1145,7 @@ async function readNamesFile(f) {
 
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 47;
+const APP_VERSION = 48;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }
@@ -1328,7 +1328,7 @@ function teamInfoHtml(m, key, now) {
       ${M.gkIsOut(m, team.id) ? '<span class="lv-nogk">Sans gardien</span>' : ''}
       <span class="lv-score num">${score}</span>
       ${hidden > 0 ? `<span class="lv-more">+${hidden} but${hidden > 1 ? 's' : ''} (Timeline)</span>` : ''}
-      ${visible.map((g) => `<div class="lv-goalrow"><span class="num">${esc(g.timeLabel)}</span>${g.scorerLabel === '—' ? `<b class="lv-missing">${Report.BALL}#?</b>` : `<b>${Report.BALL}${esc(g.scorerLabel)}</b>`}</div>`).join('')}
+      ${visible.map((g) => `<div class="lv-goalrow"><span class="num">${esc(g.timeLabel)}</span><span class="lv-scorer">${Report.ballIcon(g.origin)}${g.scorerLabel === '—' ? '<b class="lv-missing">#?</b>' : `<b>${esc(g.scorerLabel)}</b>`}</span></div>`).join('')}
       <div class="lv-stats"><span>PC <b class="num">${pcs}</b></span><span>Stroke <b class="num">${str}</b></span></div>
     </div>
     ${susp ? `<div class="lv-susp">${susp}</div>` : ''}`;
@@ -1517,8 +1517,7 @@ function timelineSheetBody(m) {
     let mark = '', text = '';
     if (e.type === 'goal') {
       mark = valid ? `<span class="tl-sc" style="background:${color}">${scoreAfter.get(e.id) || ''}</span>` : '<span class="tl-tag">But</span>';
-      text = Report.BALL + (who ? esc(who) : (valid ? `<button class="tl-missing" data-action="attach-scorer" data-id="${esc(e.id)}">#?</button>` : '#?'));
-      if (e.origin === 'pc' || e.origin === 'stroke') text += `<small>${e.origin === 'pc' ? 'sur PC' : 'sur stroke'}</small>`;
+      text = Report.ballIcon(e.origin) + (who ? esc(who) : (valid ? `<button class="tl-missing" data-action="attach-scorer" data-id="${esc(e.id)}">#?</button>` : '#?'));
     } else if (M.CARD_TYPES.includes(e.type)) {
       mark = `<span class="tl-card" style="background:${EV_COLORS[e.type]}"></span>`;
       const kind = { cardGreen: 'Vert', cardYellow: 'Jaune', cardRed: 'Rouge' }[e.type];

@@ -191,19 +191,32 @@ function draw(m, logos) {
         const tx = edge + dir * (mw + 16);
         if (f.type === 'goal') {
           // La balle remplace le mot « But » (comme dans l'appli) ; « #? » en rouge si le buteur manque
-          const rest = M.goalLabel(f);
+          const rest = f.num || '#?';
           const missing = !f.num;
-          const r = 15, gap = 10;
+          const tag = f.origin === 'pc' ? 'PC' : f.origin === 'stroke' ? 'PS' : '';
+          const r = 15, gap = 18; // même place avec ou sans PC/PS : les lettres débordent sur la balle
           const wt = ctx.measureText(rest).width;
           const x0 = left ? tx : tx - (2 * r + gap + wt);
           drawBall(ctx, x0 + r, cy, r);
+          if (tag) {
+            // Initiales PC / PS en petit, en haut à droite de la balle
+            ctx.save();
+            ctx.font = `500 17px ${SANS}`;
+            const tw = ctx.measureText(tag).width + 6;
+            ctx.fillStyle = tag === 'PC' ? '#D9690B' : '#7C3AED';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(tag, x0 + 2 * r - 13, cy - r + 1);
+            ctx.restore();
+            ctx.font = `600 36px ${SANS}`;
+          }
           ctx.textAlign = 'left';
           if (missing) {
             const wq = ctx.measureText('#?').width;
             ctx.fillStyle = '#C8382B';
             ctx.fillText('#?', x0 + 2 * r + gap, cy + 1);
             ctx.fillStyle = '#111816';
-            ctx.fillText(rest.slice(2), x0 + 2 * r + gap + wq, cy + 1);
+            ctx.fillText(rest.slice(2), x0 + 2 * r + gap + wq, cy + 1); // rien après « #? » désormais
           } else {
             ctx.fillStyle = '#111816';
             ctx.fillText(rest, x0 + 2 * r + gap, cy + 1);

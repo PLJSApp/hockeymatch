@@ -788,3 +788,55 @@ body.direct .st.pause { color: #7A3500; }
 .lv-goalrow .ball { width: 12px; height: 12px; vertical-align: -1px; margin-right: 3px; }
 .lv-missing .ball { color: inherit; }
 .sv-scorers .rp-top { padding: 2px 4px; }
+/* Balle d'un but sur PC / stroke : initiales en petit en haut à droite (20/12/2026) */
+.ballt { position: relative; display: inline-block; margin-right: 9px; }
+.ballt .ball { margin-right: 0 !important; }
+.ballt b { position: absolute; top: -6px; right: -10px; font-size: 8.5px; line-height: 1; font-weight: 800; letter-spacing: .02em; background: #1F2A37; color: #fff; border-radius: 4px; padding: 1px 2px; }
+.sv-goal .ballt b { background: #fff; color: #1F2A37; }
+.balls .ballt { margin-right: 8px; }
+.ballt b { top: -5px; right: -9px; font-size: 7.5px; padding: 1px 2px 0; }
+.rp-top .rp-sc { gap: 8px; }
+.lv-goalrow .ballt { margin-right: 9px; }
+.lv-goalrow .ballt b { top: -4px; right: -9px; font-size: 6.5px; }
+.sv-goal .ballt b { top: -4px; }
+.lv-scorer { display: inline-flex; align-items: center; min-width: 0; color: var(--text) !important; }
+.lv-goalrow .lv-scorer .ball { width: 13px; height: 13px; }
+.lv-goalrow .ballt b { top: -5px; right: -10px; font-size: 7px; }
+/* Initiales PC / PS un peu superposées à la balle */
+.ballt { margin-right: 6px; }
+.ballt b { top: -4px; right: -6px; box-shadow: 0 0 0 1.5px #fff; }
+.balls .ballt { margin-right: 5px; }
+.lv-goalrow .ballt { margin-right: 6px; }
+.lv-goalrow .ballt b { top: -4px; right: -6px; }
+.sv-goal .ballt b { top: -3px; right: -6px; box-shadow: none; }
+.ballt b { box-shadow: none; }
+/* Initiales PC / PS : lettres seules, sans fond */
+.ballt b { background: none; color: #1F2A37; padding: 0; font-size: 8.5px; top: -6px; right: -9px; }
+.lv-goalrow .ballt b { font-size: 7.5px; top: -6px; right: -9px; }
+.sv-goal .ballt b { background: none; color: #fff; top: -5px; right: -9px; }
+.ballt { margin-right: 8px; }
+.balls .ballt { margin-right: 7px; }
+.ballt b { top: -4px; right: -7px; font-size: 9px; }
+.lv-goalrow .ballt b { top: -4px; right: -7px; font-size: 7.5px; }
+.sv-goal .ballt b { top: -3px; right: -7px; }
+.ballt { margin-right: 6px; }
+/* Alignement (20/12/2026) : une balle avec PC/PS prend exactement la même place qu'une balle simple ;
+   les lettres débordent par-dessus, sans décaler ce qui suit */
+.ballt { margin-right: 0 !important; }
+.ballt > .ball { margin-right: 5px !important; }
+.lv-goalrow .ballt > .ball { margin-right: 3px !important; }
+.balls .ballt > .ball { margin-right: 0 !important; }
+.balls { gap: 7px; }
+.ballt b { top: -5px; right: -2px; }
+.balls .ballt b { right: -7px; }
+.lv-goalrow .ballt b { top: -5px; right: -4px; }
+.sv-goal .ballt b { top: -4px; right: -2px; }
+/* Initiales PC / PS en orange, la couleur des PC et strokes dans l'appli */
+.ballt b { color: #D9690B; font-weight: 900; }
+.sv-goal .ballt b { color: #FFE2B8; }
+/* PC en orange, PS en violet, sans gras */
+.ballt b { font-weight: 500; }
+.ballt.pc b { color: #D9690B; }
+.ballt.stroke b { color: #7C3AED; }
+.sv-goal .ballt.pc b { color: #FFE2B8; }
+.sv-goal .ballt.stroke b { color: #E9DDFF; }

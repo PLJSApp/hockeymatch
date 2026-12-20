@@ -182,7 +182,7 @@ function render() {
     let content;
     if (e.type === 'goal') {
       const orig = e.origin === 'pc' ? ' (PC)' : e.origin === 'stroke' ? ' (stroke)' : '';
-      content = `<span class="sv-goal" style="background:${c}">${Report.BALL}${esc(num || '#?')}${orig} <span>· ${running.a}-${running.b}</span></span>`;
+      content = `<span class="sv-goal" style="background:${c}">${Report.ballIcon(e.origin)}${esc(num || '#?')} <span>· ${running.a}-${running.b}</span></span>`;
       if (isA) running.a--; else running.b--;
     } else if (e.type.startsWith('card')) {
       content = isA ? `<span class="sv-ev">${esc(num || 'Carton')}${cardChip(e.type)}</span>` : `<span class="sv-ev">${cardChip(e.type)}${esc(num || 'Carton')}</span>`;
