@@ -248,8 +248,8 @@ async function pushShare(m) {
     expires_at: new Date(Date.now() + SHARE_TTL_MS).toISOString(),
     updated_at: new Date().toISOString(),
   };
-  // Page « En direct » du club : envoyé seulement si l'arbitre a touché l'option (colonne ajoutée le 18/12/2026)
-  if (m.share.clubPage !== undefined) row.club_page = !!m.share.clubPage;
+  // Page « En direct » du club : oui par défaut pour tout le monde (21/12/2026) ; seul un « non » explicite le retire
+  row.club_page = m.share.clubPage !== false;
   const { error } = await sb.from('shares').upsert(row);
   if (error) throw error;
 }

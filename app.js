@@ -1145,7 +1145,7 @@ async function readNamesFile(f) {
 
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 48;
+const APP_VERSION = 49;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }
@@ -1982,11 +1982,11 @@ function renderSheet() {
           <div class="panel" style="padding:0;gap:0">
             ${check('showCards', 'Cartons et suspensions')}
             ${check('showPC', 'Penalty corners et strokes')}
-            <button class="toggle-row" data-action="share-club" role="switch" aria-checked="${!!sh.clubPage}">
-              <span>Afficher sur la page du club<small class="hint" style="display:block;font-weight:500">Visible par tous sur la page « En direct »</small></span><span class="switch ${sh.clubPage ? 'on' : ''}"></span>
+            <button class="toggle-row" data-action="share-club" role="switch" aria-checked="${sh.clubPage !== false}">
+              <span>Afficher sur la page du club<small class="hint" style="display:block;font-weight:500">Visible par tous sur la page « En direct »</small></span><span class="switch ${sh.clubPage !== false ? 'on' : ''}"></span>
             </button>
           </div>
-          ${sh.clubPage ? `
+          ${sh.clubPage !== false ? `
           <div class="panel" style="align-items:center;text-align:center">
             <b>Page « En direct » du club</b>
             <span class="hint">Les parents scannent une fois et l'ajoutent à leur écran d'accueil.</span>
@@ -2635,7 +2635,7 @@ const actions = {
       return;
     }
     if (!m.share) {
-      m.share = { token: M.randomToken(), enabled: true, showCards: true, showPC: true };
+      m.share = { token: M.randomToken(), enabled: true, showCards: true, showPC: true, clubPage: true };
       commit(m);
       Sync.openLive(m.share.token);
     }
@@ -2648,7 +2648,7 @@ const actions = {
   },
   'share-club': () => {
     const m = currentMatch();
-    m.share.clubPage = !m.share.clubPage;
+    m.share.clubPage = m.share.clubPage === false; // oui par défaut (21/12/2026) : seul un « non » explicite le retire
     commit(m);
     renderSheet();
   },
