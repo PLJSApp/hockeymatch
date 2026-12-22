@@ -2,6 +2,7 @@
 // HockeyMatchManager web — écrans et interactions.
 // Équivalent de MatchesHomeView, NewMatchView, LiveMatchView et des sheets associées.
 
+import * as Admin from './admin.js';
 import * as Report from './report.js';
 import * as M from './model.js';
 import * as Sync from './sync.js';
@@ -192,6 +193,7 @@ function parseRoute() {
   if (h === '#/new') return { view: 'new' };
   if (h.startsWith('#/edit/')) return { view: 'new', editId: decodeURIComponent(h.slice(7)) };
   if (h === '#/compte') return { view: 'account' };
+  if (h === '#/admin') return { view: 'admin' };
   return { view: 'home' };
 }
 
@@ -418,6 +420,7 @@ function render() {
   if (ui.route.view === 'home') app.innerHTML = homeView();
   else if (ui.route.view === 'new') app.innerHTML = newMatchView();
   else if (ui.route.view === 'account') app.innerHTML = accountView();
+  else if (ui.route.view === 'admin') app.innerHTML = adminView();
   else if (ui.route.view === 'live') {
     const m = currentMatch();
     app.innerHTML = m ? liveView(m) : '';
@@ -968,7 +971,77 @@ function calendarSheetBody(s) {
 
 // MARK: - Écran Compte
 
+// MARK: - Administration (21/12/2026) : visible seulement si le serveur reconnaît le compte comme administrateur
+const adminState = { ok: false, checkedFor: null, rows: null, list: null, loading: false, error: '', tab: 'equipes', season: null, team: '' };
+function checkAdmin() {
+  const uid = Sync.state.user?.id || null;
+  if (adminState.checkedFor === uid) return;
+  adminState.checkedFor = uid;
+  adminState.ok = false;
+  adminState.rows = adminState.list = null;
+  if (!uid) return;
+  Sync.isAdmin().then((ok) => { adminState.ok = ok; if (ok && ui.route.view === 'account') render(); });
+}
+async function loadAdmin() {
+  adminState.loading = true; adminState.error = '';
+  render();
+  try {
+    adminState.rows = await Sync.adminMatches();
+    adminState.list = Admin.prepare(adminState.rows);
+    if (!adminState.season) adminState.season = Admin.seasons(adminState.list)[0] || Admin.currentSeason();
+  } catch (e) {
+    adminState.error = e?.message || 'Chargement impossible';
+  }
+  adminState.loading = false;
+  render();
+}
+function adminView() {
+  const A = adminState;
+  const top = `
+    <div class="topbar">
+      <div class="side"><button class="linkbtn" data-action="admin-back">‹ Compte</button></div>
+      <h1>Administration</h1>
+      <div class="side right">${A.list ? '<button class="linkbtn" data-action="admin-reload">Actualiser</button>' : ''}</div>
+    </div>`;
+  if (!A.ok) return top + '<div class="panel"><span class="hint">Réservé à l\'administrateur de l\'appli.</span></div>';
+  if (A.loading || !A.list) return top + `<div class="panel"><span class="hint">${A.error ? esc(A.error) : 'Chargement des matchs de tous les arbitres…'}</span></div>`;
+  const st = Admin.stats(A.list, { season: A.season, team: A.team });
+  const seasons = Admin.seasons(A.list);
+  const teams = Admin.teamNames(A.list.filter((x) => x.season === A.season));
+  const tabs = [['equipes', 'Équipes'], ['arbitres', 'Arbitres'], ['buteurs', 'Buteurs'], ['cartons', 'Cartons'], ...(A.team ? [['matchs', 'Matchs']] : [])];
+  const tab = tabs.some(([k]) => k === A.tab) ? A.tab : 'equipes';
+  const table = (head, rows, opts = {}) => `
+    <div class="adm-wrap"><table class="adm">
+      <tr>${head.map((h, i) => `<th class="${i ? 'n' : ''}">${h}</th>`).join('')}</tr>
+      ${rows.map((r, i) => `<tr ${opts.keys ? `data-action="admin-team" data-team="${esc(opts.keys[i])}" class="click"` : ''}>${r.map((c, i) => `<td class="${i ? 'n' : ''}">${c}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${head.length}" class="hint">Aucune donnée</td></tr>`}
+    </table></div>`;
+  const ballIcons = (b) => `${b.buts}${b.pc ? ` <small class="pcx">PC ${b.pc}</small>` : ''}${b.stroke ? ` <small class="psx">PS ${b.stroke}</small>` : ''}`;
+  const chips = (r) => [r.v ? `<span class="cardchip g">${r.v}</span>` : '', r.j ? `<span class="cardchip y">${r.j}</span>` : '', r.r ? `<span class="cardchip r">${r.r}</span>` : ''].join('') || '–';
+  let body = '';
+  const dm = (d) => d.split('-').reverse().slice(0, 2).join('/');
+  if (tab === 'equipes') body = table(['Équipe', 'M', 'Buts', 'PC', 'PS', 'Cartons'],
+    st.teams.map((t) => [`${esc(t.equipe)}<small>${t.g} G · ${t.n} N · ${t.p} P</small>`, t.matchs, `${t.bp}-${t.bc}`, `${t.pcb}/${t.pc}`, `${t.stb}/${t.st}`, chips(t)]), { keys: A.team ? null : st.teams.map((t) => t.equipe) });
+  else if (tab === 'arbitres') body = table(['Arbitre', 'M', 'Buts', 'Cartons', '/m'],
+    st.umpires.map((u) => [`${esc(u.arbitre)}<small>dernier match ${dm(u.dernier)} · ${u.pc} PC</small>`, u.matchs, u.buts, chips(u), u.parMatch.toFixed(1)]));
+  else if (tab === 'buteurs') body = table(['Équipe', 'N°', 'Buts', 'M'],
+    st.scorers.map((b) => [esc(b.equipe), `<b class="${b.numero === '#?' ? 'rp-q' : ''}">${b.numero}</b>`, ballIcons(b), b.matchs]));
+  else if (tab === 'cartons') body = table(['Équipe', 'Qui', 'Cartons'],
+    st.cards.map((c) => [`${esc(c.equipe)}<small>${c.dates.map(dm).join(', ')}</small>`, `<b>${esc(c.qui)}</b>`, chips(c)]));
+  else body = table(['Match', 'Score'],
+    st.matches.map((x) => [`${esc(x.equipeA)} – ${esc(x.equipeB)}<small>${dm(x.date)} · ${esc(x.arbitre)}</small>`, `<b>${x.score}</b>`]));
+  return `${top}
+    <div class="adm-filters">
+      <select class="input" data-admin="season">${seasons.map((x) => `<option value="${x}" ${x === A.season ? 'selected' : ''}>${x.slice(0, 5)}${x.slice(7)}</option>`).join('')}</select>
+      <select class="input" data-admin="team"><option value="">Toutes les équipes</option>${teams.map((t) => `<option ${t === A.team ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+    </div>
+    <div class="seg adm-tabs">${tabs.map(([k, l]) => `<button data-action="admin-tab" data-v="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <div class="hint" style="padding:0 4px">${st.count} match${st.count > 1 ? 's' : ''} · tous arbitres · tests et doublons exclus · numéros seulement${tab === 'equipes' && !A.team ? ' · touche une équipe pour son détail' : ''}</div>
+    ${body}
+    <button class="btn block outline" data-action="admin-csv">Exporter cet onglet (CSV pour Excel)</button>`;
+}
+
 function accountView() {
+  checkAdmin();
   const s = Sync.state;
   const pending = Sync.pendingCount();
   let body;
@@ -989,6 +1062,7 @@ function accountView() {
       <button class="btn primary block" data-action="sync-now">Synchroniser maintenant</button>
       <button class="btn block" data-action="ask-password">Changer mon mot de passe</button>
       <button class="btn block" data-action="logout">Se déconnecter</button>
+      ${adminState.ok ? '<button class="btn block outline" data-action="admin-open">Administration · stats de tous les arbitres</button>' : ''}
       <div class="hint" style="padding:0 4px">Tes matchs sont sauvegardés en ligne et retrouvés sur un autre téléphone en te connectant avec le même compte.</div>`;
   } else {
     body = `
@@ -1145,7 +1219,7 @@ async function readNamesFile(f) {
 
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 49;
+const APP_VERSION = 50;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }
@@ -2034,6 +2108,26 @@ const actions = {
     try { localStorage.setItem(FOLD_KEY, JSON.stringify(f)); } catch { /* rien */ }
     render();
   },
+  'admin-open': () => { go('#/admin'); if (!adminState.list) loadAdmin(); },
+  'admin-back': () => go('#/compte'),
+  'admin-reload': () => loadAdmin(),
+  'admin-tab': (d) => { adminState.tab = d.v; render(); },
+  'admin-team': (d) => { adminState.team = d.team; adminState.tab = 'matchs'; render(); },
+  'admin-csv': async () => {
+    const st = Admin.stats(adminState.list, { season: adminState.season, team: adminState.team });
+    const name = `HockeyMatch-${adminState.tab}-${adminState.season}${adminState.team ? '-' + adminState.team.replace(/[^\p{L}\d]+/gu, '-') : ''}.csv`;
+    const file = new File([Admin.toCSV(adminState.tab, st)], name, { type: 'text/csv' });
+    const touch = window.matchMedia?.('(pointer: coarse)').matches;
+    if (touch && navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: name }); } catch (e) { if (e?.name !== 'AbortError') toast('Export impossible sur ce navigateur'); }
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    toast('Fichier enregistré dans Téléchargements');
+  },
   'new': () => { ui.draft = freshDraft(); go('#/new'); },
   'home-edit': () => { ui.homeEdit = !ui.homeEdit; render(); },
   'show-all-done': () => { ui.showAllDone = true; render(); },
@@ -2789,3 +2883,12 @@ Sync.init({
 });
 
 onRoute();
+
+// Filtres de l'écran Administration (saison, équipe)
+document.addEventListener('change', (e) => {
+  const k = e.target.dataset?.admin;
+  if (!k) return;
+  if (k === 'season') { adminState.season = e.target.value; adminState.team = ''; }
+  if (k === 'team') { adminState.team = e.target.value; if (!adminState.team && adminState.tab === 'matchs') adminState.tab = 'equipes'; }
+  render();
+});

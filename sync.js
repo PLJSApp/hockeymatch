@@ -254,6 +254,19 @@ async function pushShare(m) {
   if (error) throw error;
 }
 
+/// Écran Administration (21/12/2026) : le compte connecté est-il administrateur ? (false en cas de doute)
+export async function isAdmin() {
+  if (!sb || !state.user || !navigator.onLine) return false;
+  try { const { data, error } = await sb.rpc('hmm_is_admin'); return !error && data === true; } catch { return false; }
+}
+/// Matchs de tous les arbitres (refusé par le serveur si le compte n'est pas administrateur)
+export async function adminMatches() {
+  if (!sb || !state.user) throw new Error('Pas connecté');
+  const { data, error } = await sb.rpc('hmm_admin_matches');
+  if (error) throw new Error(error.message || 'Accès refusé');
+  return data || [];
+}
+
 /// Récupère les matchs du compte et les fusionne avec ceux du téléphone.
 export async function pull() {
   if (!sb || !state.user || !navigator.onLine) return;

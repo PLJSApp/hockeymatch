@@ -840,3 +840,22 @@ body.direct .st.pause { color: #7A3500; }
 .ballt.stroke b { color: #7C3AED; }
 .sv-goal .ballt.pc b { color: #FFE2B8; }
 .sv-goal .ballt.stroke b { color: #E9DDFF; }
+/* Écran Administration (21/12/2026) */
+.adm-filters { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
+.adm-filters select { height: 42px; }
+.adm-tabs { overflow-x: auto; }
+.adm-wrap { background: #fff; border-radius: 14px; overflow-x: auto; }
+table.adm { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+table.adm th { font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: .04em; text-align: left; padding: 8px 8px 6px; white-space: nowrap; }
+table.adm td { padding: 8px; border-top: 1px solid #eef2f0; vertical-align: middle; }
+table.adm th.n, table.adm td.n { text-align: right; white-space: nowrap; }
+table.adm tr.click { cursor: pointer; }
+table.adm tr.click:active { background: #F3F5F7; }
+table.adm .cardchip { display: inline-block; min-width: 18px; padding: 1px 5px; border-radius: 4px; color: #fff; font-weight: 700; font-size: 12px; text-align: center; margin-left: 3px; }
+table.adm .cardchip.g { background: #1E9E55; } table.adm .cardchip.y { background: #E0B100; } table.adm .cardchip.r { background: #D3392C; }
+table.adm small.pcx { color: #D9690B; } table.adm small.psx { color: #7C3AED; }
+table.adm { font-size: 13px; }
+table.adm td, table.adm th { padding: 7px 6px; }
+table.adm td small { display: block; font-size: 11px; color: var(--text-3); margin-top: 1px; white-space: normal; }
+table.adm td:first-child { width: 100%; }
+.adm-filters { grid-template-columns: 118px 1fr; }
