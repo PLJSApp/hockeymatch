@@ -3,6 +3,7 @@
 // Équivalent de MatchesHomeView, NewMatchView, LiveMatchView et des sheets associées.
 
 import * as Admin from './admin.js';
+import * as Xlsx from './xlsx.js';
 import * as Report from './report.js';
 import * as M from './model.js';
 import * as Sync from './sync.js';
@@ -1006,38 +1007,110 @@ function adminView() {
   if (!A.ok) return top + '<div class="panel"><span class="hint">Réservé à l\'administrateur de l\'appli.</span></div>';
   if (A.loading || !A.list) return top + `<div class="panel"><span class="hint">${A.error ? esc(A.error) : 'Chargement des matchs de tous les arbitres…'}</span></div>`;
   const st = Admin.stats(A.list, { season: A.season, team: A.team });
+  const all = A.team ? Admin.stats(A.list, { season: A.season }) : st;
+  const info = new Map(all.teams.map((t) => [t.equipe, t]));
   const seasons = Admin.seasons(A.list);
   const teams = Admin.teamNames(A.list.filter((x) => x.season === A.season));
   const tabs = [['equipes', 'Équipes'], ['arbitres', 'Arbitres'], ['buteurs', 'Buteurs'], ['cartons', 'Cartons'], ...(A.team ? [['matchs', 'Matchs']] : [])];
   const tab = tabs.some(([k]) => k === A.tab) ? A.tab : 'equipes';
-  const table = (head, rows, opts = {}) => `
-    <div class="adm-wrap"><table class="adm">
-      <tr>${head.map((h, i) => `<th class="${i ? 'n' : ''}">${h}</th>`).join('')}</tr>
-      ${rows.map((r, i) => `<tr ${opts.keys ? `data-action="admin-team" data-team="${esc(opts.keys[i])}" class="click"` : ''}>${r.map((c, i) => `<td class="${i ? 'n' : ''}">${c}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${head.length}" class="hint">Aucune donnée</td></tr>`}
-    </table></div>`;
-  const ballIcons = (b) => `${b.buts}${b.pc ? ` <small class="pcx">PC ${b.pc}</small>` : ''}${b.stroke ? ` <small class="psx">PS ${b.stroke}</small>` : ''}`;
-  const chips = (r) => [r.v ? `<span class="cardchip g">${r.v}</span>` : '', r.j ? `<span class="cardchip y">${r.j}</span>` : '', r.r ? `<span class="cardchip r">${r.r}</span>` : ''].join('') || '–';
-  let body = '';
   const dm = (d) => d.split('-').reverse().slice(0, 2).join('/');
-  if (tab === 'equipes') body = table(['Équipe', 'M', 'Buts', 'PC', 'PS', 'Cartons'],
-    st.teams.map((t) => [`${esc(t.equipe)}<small>${t.g} G · ${t.n} N · ${t.p} P</small>`, t.matchs, `${t.bp}-${t.bc}`, `${t.pcb}/${t.pc}`, `${t.stb}/${t.st}`, chips(t)]), { keys: A.team ? null : st.teams.map((t) => t.equipe) });
-  else if (tab === 'arbitres') body = table(['Arbitre', 'M', 'Buts', 'Cartons', '/m'],
-    st.umpires.map((u) => [`${esc(u.arbitre)}<small>dernier match ${dm(u.dernier)} · ${u.pc} PC</small>`, u.matchs, u.buts, chips(u), u.parMatch.toFixed(1)]));
-  else if (tab === 'buteurs') body = table(['Équipe', 'N°', 'Buts', 'M'],
-    st.scorers.map((b) => [esc(b.equipe), `<b class="${b.numero === '#?' ? 'rp-q' : ''}">${b.numero}</b>`, ballIcons(b), b.matchs]));
-  else if (tab === 'cartons') body = table(['Équipe', 'Qui', 'Cartons'],
-    st.cards.map((c) => [`${esc(c.equipe)}<small>${c.dates.map(dm).join(', ')}</small>`, `<b>${esc(c.qui)}</b>`, chips(c)]));
-  else body = table(['Match', 'Score'],
-    st.matches.map((x) => [`${esc(x.equipeA)} – ${esc(x.equipeB)}<small>${dm(x.date)} · ${esc(x.arbitre)}</small>`, `<b>${x.score}</b>`]));
+  const dec = (x) => x.toFixed(1).replace('.', ',');
+  const pct = (a, b) => (b ? Math.round((100 * a) / b) : 0);
+  const badge = (name) => { const t = info.get(name) || {}; return `<span class="adm-badge">${Report.rpBadge(t.logo, name, t.color || Colors.DEFAULT_A)}</span>`; };
+  const chips = (x) => Report.cardChips({ cardGreen: x.v, cardYellow: x.j, cardRed: x.r });
+  const bar = (v, max, color) => `<span class="adm-bar"><i style="width:${max ? Math.max(3, Math.round((100 * v) / max)) : 0}%;${color ? `background:${color}` : ''}"></i></span>`;
+  const empty = (t) => `<div class="adm-empty">${t}</div>`;
+
+  // Chiffres clés de la sélection
+  const sum = (k) => st.teams.reduce((n, t) => n + t[k], 0);
+  const one = A.team ? info.get(A.team) : null;
+  const goals = A.team ? one?.bp || 0 : sum('bp');
+  const pc = A.team ? one?.pc || 0 : sum('pc'), pcb = A.team ? one?.pcb || 0 : sum('pcb');
+  const cards = A.team ? { v: one?.v || 0, j: one?.j || 0, r: one?.r || 0 } : { v: sum('v'), j: sum('j'), r: sum('r') };
+  const nCards = cards.v + cards.j + cards.r;
+  const kpi = (big, label, sub) => `<div class="adm-kpi"><b>${big}</b><span>${label}</span><small>${sub}</small></div>`;
+  const kpis = `<div class="adm-kpis">
+    ${A.team
+      ? kpi(`${one?.g || 0}-${one?.n || 0}-${one?.p || 0}`, 'Bilan', `${st.count} match${st.count > 1 ? 's' : ''} · G-N-P`)
+      : kpi(st.count, `match${st.count > 1 ? 's' : ''}`, `${st.umpires.length} arbitre${st.umpires.length > 1 ? 's' : ''}`)}
+    ${kpi(A.team ? `${goals}-${one?.bc || 0}` : goals, 'buts', `${st.count ? dec(goals / st.count) : '0'} par match`)}
+    ${kpi(pc ? `${pct(pcb, pc)} %` : '–', 'PC convertis', pc ? `${pcb} sur ${pc}` : 'aucun PC')}
+    ${kpi(nCards ? `<span class="adm-kc">${chips(cards)}</span>` : '0', 'cartons', `${st.count ? dec(nCards / st.count) : '0'} par match`)}
+  </div>`;
+
+  let body = '';
+  if (tab === 'equipes') {
+    const maxG = Math.max(1, ...st.teams.map((t) => t.bp + t.bc));
+    body = st.teams.map((t) => `
+      <div class="adm-row ${A.team ? '' : 'click'}" ${A.team ? '' : `data-action="admin-team" data-team="${esc(t.equipe)}"`}>
+        ${badge(t.equipe)}
+        <div class="adm-main">
+          <div class="adm-l1"><b>${esc(t.equipe)}</b><span class="adm-score num">${t.bp}-${t.bc}</span></div>
+          <div class="adm-l2"><span>${t.matchs} m · <span class="wdl"><i class="w">${t.g}</i><i class="d">${t.n}</i><i class="l">${t.p}</i></span></span><span class="adm-cards">${t.v + t.j + t.r ? chips(t) : ''}</span></div>
+          <div class="adm-l3"><span class="adm-split" title="Buts pour / contre"><i style="width:${(100 * t.bp) / maxG}%;background:${t.color}"></i><i class="c" style="width:${(100 * t.bc) / maxG}%"></i></span>
+            <span class="adm-pc">PC ${t.pcb}/${t.pc}${t.st ? ` · PS ${t.stb}/${t.st}` : ''}</span></div>
+        </div>
+        ${A.team ? '' : '<span class="chev">›</span>'}
+      </div>`).join('') || empty('Aucun match');
+  } else if (tab === 'arbitres') {
+    const maxC = Math.max(0.1, ...st.umpires.map((u) => u.parMatch));
+    body = st.umpires.map((u) => `
+      <div class="adm-row">
+        <span class="adm-av">${esc(u.arbitre.slice(0, 2).toUpperCase())}</span>
+        <div class="adm-main">
+          <div class="adm-l1"><b class="ell">${esc(u.arbitre)}</b><span class="adm-score num">${u.matchs}<small> m</small></span></div>
+          <div class="adm-l2"><span>dernier ${dm(u.dernier)} · ${u.buts} but${u.buts > 1 ? 's' : ''} · ${u.pc} PC</span><span class="adm-cards">${u.v + u.j + u.r ? chips(u) : ''}</span></div>
+          <div class="adm-l3">${bar(u.parMatch, maxC, '#E0B100')}<span class="adm-pc">${dec(u.parMatch)} carton${u.parMatch >= 2 ? 's' : ''}/match</span></div>
+        </div>
+      </div>`).join('') || empty('Aucun match');
+  } else if (tab === 'buteurs') {
+    const list = [...st.scorers].sort((a, b) => b.buts - a.buts || (a.numero === '#?') - (b.numero === '#?') || a.equipe.localeCompare(b.equipe));
+    const max = Math.max(1, ...list.map((b) => b.buts));
+    let rank = 0, prev = null;
+    body = list.map((b, i) => {
+      if (b.buts !== prev) { rank = i + 1; prev = b.buts; }
+      const tags = [b.pc ? `<span class="tg pc">PC ${b.pc}</span>` : '', b.stroke ? `<span class="tg stroke">PS ${b.stroke}</span>` : ''].join('');
+      return `
+      <div class="adm-row">
+        <span class="adm-rank num">${rank}</span>
+        ${badge(b.equipe)}
+        <div class="adm-main">
+          <div class="adm-l1"><b class="${b.numero === '#?' ? 'rp-q' : ''}">${b.numero}</b><span class="adm-goals num">${b.buts}${Report.BALL}</span></div>
+          <div class="adm-l2"><span class="ell">${esc(b.equipe)} · ${b.matchs} match${b.matchs > 1 ? 's' : ''}</span><span>${tags}</span></div>
+          <div class="adm-l3">${bar(b.buts, max, info.get(b.equipe)?.color)}</div>
+        </div>
+      </div>`;
+    }).join('') || empty('Aucun but');
+  } else if (tab === 'cartons') {
+    body = st.cards.map((c) => `
+      <div class="adm-row">
+        ${badge(c.equipe)}
+        <div class="adm-main">
+          <div class="adm-l1"><b>${esc(c.qui)}</b><span class="adm-cards">${chips(c)}</span></div>
+          <div class="adm-l2"><span class="ell">${esc(c.equipe)}</span><span>${c.dates.map(dm).join(', ')}</span></div>
+        </div>
+      </div>`).join('') || empty('Aucun carton');
+  } else {
+    body = st.matches.map((x) => `
+      <div class="adm-row adm-match">
+        <span class="adm-date num">${dm(x.date)}</span>
+        <div class="adm-main">
+          <div class="adm-vs"><span class="${x.a > x.b ? 'win' : ''}">${badge(x.equipeA)}${esc(x.equipeA)}</span><b class="num">${x.a}-${x.b}</b><span class="${x.b > x.a ? 'win' : ''}">${badge(x.equipeB)}${esc(x.equipeB)}</span></div>
+          <div class="adm-l2"><span class="ell">${esc(x.arbitre)}</span></div>
+        </div>
+      </div>`).join('') || empty('Aucun match');
+  }
   return `${top}
     <div class="adm-filters">
-      <select class="input" data-admin="season">${seasons.map((x) => `<option value="${x}" ${x === A.season ? 'selected' : ''}>${x.slice(0, 5)}${x.slice(7)}</option>`).join('')}</select>
-      <select class="input" data-admin="team"><option value="">Toutes les équipes</option>${teams.map((t) => `<option ${t === A.team ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+      ${seasons.length > 1 ? `<select class="input" data-admin="season" aria-label="Saison">${seasons.map((x) => `<option value="${x}" ${x === A.season ? 'selected' : ''}>Saison ${x.slice(0, 5)}${x.slice(7)}</option>`).join('')}</select>` : `<span class="adm-season">Saison ${A.season.slice(0, 5)}${A.season.slice(7)}</span>`}
+      <select class="input" data-admin="team" aria-label="Équipe"><option value="">Toutes les équipes</option>${teams.map((t) => `<option ${t === A.team ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
     </div>
+    ${A.team ? `<div class="adm-sel">${badge(A.team)}<b class="ell">${esc(A.team)}</b><button class="adm-x" data-action="admin-team" data-team="" aria-label="Revenir à toutes les équipes">✕</button></div>` : ''}
+    ${kpis}
     <div class="seg adm-tabs">${tabs.map(([k, l]) => `<button data-action="admin-tab" data-v="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('')}</div>
-    <div class="hint" style="padding:0 4px">${st.count} match${st.count > 1 ? 's' : ''} · tous arbitres · tests et doublons exclus · numéros seulement${tab === 'equipes' && !A.team ? ' · touche une équipe pour son détail' : ''}</div>
-    ${body}
-    <button class="btn block outline" data-action="admin-csv">Exporter cet onglet (CSV pour Excel)</button>`;
+    <div class="adm-list">${body}</div>
+    <p class="hint adm-foot">Tous les arbitres · matchs de test et doublons exclus · numéros et fonctions seulement${tab === 'equipes' && !A.team ? ' · touche une équipe pour son détail' : ''}</p>
+    <button class="btn block adm-xls" data-action="admin-xlsx">Exporter tout en Excel<small>Un onglet par tableau · toutes les saisons et toutes les équipes</small></button>`;
 }
 
 function accountView() {
@@ -1219,7 +1292,7 @@ async function readNamesFile(f) {
 
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 50;
+const APP_VERSION = 51;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }
@@ -2112,11 +2185,10 @@ const actions = {
   'admin-back': () => go('#/compte'),
   'admin-reload': () => loadAdmin(),
   'admin-tab': (d) => { adminState.tab = d.v; render(); },
-  'admin-team': (d) => { adminState.team = d.team; adminState.tab = 'matchs'; render(); },
-  'admin-csv': async () => {
-    const st = Admin.stats(adminState.list, { season: adminState.season, team: adminState.team });
-    const name = `HockeyMatch-${adminState.tab}-${adminState.season}${adminState.team ? '-' + adminState.team.replace(/[^\p{L}\d]+/gu, '-') : ''}.csv`;
-    const file = new File([Admin.toCSV(adminState.tab, st)], name, { type: 'text/csv' });
+  'admin-team': (d) => { adminState.team = d.team || ''; adminState.tab = d.team ? 'matchs' : 'equipes'; render(); window.scrollTo(0, 0); },
+  'admin-xlsx': async () => {
+    const name = `HockeyMatch-stats-${new Date().toISOString().slice(0, 10)}.xlsx`;
+    const file = new File([Xlsx.workbook(Admin.toSheets(adminState.list))], name, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     const touch = window.matchMedia?.('(pointer: coarse)').matches;
     if (touch && navigator.canShare?.({ files: [file] })) {
       try { await navigator.share({ files: [file], title: name }); } catch (e) { if (e?.name !== 'AbortError') toast('Export impossible sur ce navigateur'); }

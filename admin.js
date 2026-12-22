@@ -4,6 +4,7 @@
 // Règles : matchs de test exclus ; même match encodé par deux arbitres (même jour, mêmes équipes) compté une fois
 // (on garde la version la plus complète) ; événements annulés ignorés.
 import * as M from './model.js';
+import * as Colors from './colors.js';
 
 const isTest = (n) => /(^|[^\p{L}])test([^\p{L}]|$)/iu.test(n || '');
 export const dayOf = (d) => d.info?.date || new Date(d.createdAt || 0).toISOString().slice(0, 10);
@@ -45,7 +46,7 @@ export function stats(all, { season, team } = {}) {
     && (!team || x.m.teamA.name === team || x.m.teamB.name === team));
   const umpires = new Map(), teams = new Map(), scorers = new Map(), cards = new Map(), matches = [];
   const T = (name) => {
-    if (!teams.has(name)) teams.set(name, { equipe: name, matchs: 0, g: 0, n: 0, p: 0, bp: 0, bc: 0, pc: 0, pcb: 0, st: 0, stb: 0, v: 0, j: 0, r: 0 });
+    if (!teams.has(name)) teams.set(name, { equipe: name, color: null, logo: null, matchs: 0, g: 0, n: 0, p: 0, bp: 0, bc: 0, pc: 0, pcb: 0, st: 0, stb: 0, v: 0, j: 0, r: 0 });
     return teams.get(name);
   };
   for (const x of list) {
@@ -57,9 +58,12 @@ export function stats(all, { season, team } = {}) {
     // score
     const goalsA = evs.filter((e) => e.type === 'goal' && e.teamId === m.teamA.id).length;
     const goalsB = evs.filter((e) => e.type === 'goal' && e.teamId === m.teamB.id).length;
-    matches.push({ date: x.day, equipeA: m.teamA.name, equipeB: m.teamB.name, score: `${goalsA}-${goalsB}`, arbitre: x.email });
-    for (const [t, bp, bc] of [[m.teamA, goalsA, goalsB], [m.teamB, goalsB, goalsA]]) {
+    matches.push({ id: x.id, date: x.day, a: goalsA, b: goalsB, equipeA: m.teamA.name, equipeB: m.teamB.name, score: `${goalsA}-${goalsB}`, arbitre: x.email });
+    for (const [t, bp, bc, key] of [[m.teamA, goalsA, goalsB, 'A'], [m.teamB, goalsB, goalsA, 'B']]) {
       const s = T(t.name);
+      // couleur et logo du match le plus récent (la liste est triée du plus récent au plus ancien)
+      if (!s.color) s.color = Colors.teamColor(m, key);
+      if (!s.logo) s.logo = (key === 'A' ? m.info?.logoA : m.info?.logoB) || Colors.localLogo(t.name);
       s.matchs++; s.bp += bp; s.bc += bc;
       if (bp > bc) s.g++; else if (bp === bc) s.n++; else s.p++;
     }
@@ -102,19 +106,21 @@ export function stats(all, { season, team } = {}) {
   };
 }
 
-/// Tableau d'un onglet en CSV (séparateur « ; » pour Excel en français)
-export function toCSV(tab, s) {
-  const rows = {
-    equipes: [['Équipe', 'Matchs', 'Gagnés', 'Nuls', 'Perdus', 'Buts pour', 'Buts contre', 'PC obtenus', 'PC convertis', 'Strokes obtenus', 'Strokes convertis', 'Verts', 'Jaunes', 'Rouges'],
-      ...s.teams.map((t) => [t.equipe, t.matchs, t.g, t.n, t.p, t.bp, t.bc, t.pc, t.pcb, t.st, t.stb, t.v, t.j, t.r])],
-    arbitres: [['Arbitre', 'Matchs', 'Premier', 'Dernier', 'Buts', 'PC', 'Strokes', 'Verts', 'Jaunes', 'Rouges', 'Cartons par match'],
-      ...s.umpires.map((u) => [u.arbitre, u.matchs, u.premier, u.dernier, u.buts, u.pc, u.strokes, u.v, u.j, u.r, u.parMatch.toFixed(1).replace('.', ',')])],
-    buteurs: [['Équipe', 'Numéro', 'Buts', 'Dont PC', 'Dont stroke', 'Matchs avec but'],
-      ...s.scorers.map((b) => [b.equipe, b.numero, b.buts, b.pc, b.stroke, b.matchs])],
-    cartons: [['Équipe', 'Qui', 'Verts', 'Jaunes', 'Rouges', 'Dates'],
-      ...s.cards.map((c) => [c.equipe, c.qui, c.v, c.j, c.r, c.dates.join(', ')])],
-    matchs: [['Date', 'Équipe A', 'Équipe B', 'Score', 'Arbitre'], ...s.matches.map((x) => [x.date, x.equipeA, x.equipeB, x.score, x.arbitre])],
-  }[tab] || [];
-  const cell = (v) => { const t = String(v ?? ''); return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
-  return '\uFEFF' + rows.map((r) => r.map(cell).join(';')).join('\r\n');
+/// Tout pour Excel : un onglet par tableau, toutes saisons et toutes équipes, avec la saison en première colonne
+export function toSheets(all) {
+  const by = seasons(all).map((season) => ({ season, s: stats(all, { season }) }));
+  const rows = (head, pick) => [['Saison', ...head], ...by.flatMap(({ season, s }) => pick(s).map((r) => [season, ...r]))];
+  const r1 = (x) => Math.round(x * 10) / 10;
+  return [
+    { name: 'Équipes', rows: rows(['Équipe', 'Matchs', 'Gagnés', 'Nuls', 'Perdus', 'Buts pour', 'Buts contre', 'Différence', 'PC obtenus', 'PC convertis', 'Strokes obtenus', 'Strokes convertis', 'Verts', 'Jaunes', 'Rouges'],
+      (s) => s.teams.map((t) => [t.equipe, t.matchs, t.g, t.n, t.p, t.bp, t.bc, t.bp - t.bc, t.pc, t.pcb, t.st, t.stb, t.v, t.j, t.r])) },
+    { name: 'Arbitres', rows: rows(['Arbitre', 'Matchs', 'Premier match', 'Dernier match', 'Buts', 'PC', 'Strokes', 'Verts', 'Jaunes', 'Rouges', 'Cartons par match'],
+      (s) => s.umpires.map((u) => [u.arbitre, u.matchs, u.premier, u.dernier, u.buts, u.pc, u.strokes, u.v, u.j, u.r, r1(u.parMatch)])) },
+    { name: 'Buteurs', rows: rows(['Équipe', 'Numéro', 'Buts', 'Dont PC', 'Dont stroke', 'Matchs avec but'],
+      (s) => s.scorers.map((b) => [b.equipe, b.numero, b.buts, b.pc, b.stroke, b.matchs])) },
+    { name: 'Cartons', rows: rows(['Équipe', 'Qui', 'Verts', 'Jaunes', 'Rouges', 'Dates'],
+      (s) => s.cards.map((c) => [c.equipe, c.qui, c.v, c.j, c.r, c.dates.join(', ')])) },
+    { name: 'Matchs', rows: rows(['Date', 'Équipe A', 'Équipe B', 'Buts A', 'Buts B', 'Arbitre'],
+      (s) => s.matches.map((x) => [x.date, x.equipeA, x.equipeB, x.a, x.b, x.arbitre])) },
+  ];
 }
