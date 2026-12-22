@@ -1050,8 +1050,9 @@ function adminDescribe(f, x) {
   const who = (ev) => (ev.staff || (ev.type === 'goal' || ev.type?.startsWith('card') ? (ev.number ? `#${ev.number}` : '#?') : ''));
   if (f.kind === 'exclude') return 'Match exclu des stats';
   if (f.kind === 'match_edit') return ['Modifié :', f.data.date && `date ${f.data.date.split('-').reverse().join('/')}`, f.data.teamA && `équipe A « ${f.data.teamA} »`, f.data.teamB && `équipe B « ${f.data.teamB} »`].filter(Boolean).join(' ');
-  if (f.kind === 'event_add') { const ev = f.data.event; return `Ajouté : ${ADM_TYPES[ev.type] || ev.type} ${who(ev)} · ${side(ev)}`; }
-  if (f.kind === 'event_edit') { const ev = f.data.patch; return `Corrigé en : ${ADM_TYPES[ev.type] || ev.type} ${who(ev)} · ${side(ev)}`; }
+  const mn = (ev) => (ev.minute ? ` · ${ev.minute}'` : '');
+  if (f.kind === 'event_add') { const ev = f.data.event; return `Ajouté : ${ADM_TYPES[ev.type] || ev.type} ${who(ev)} · ${side(ev)}${mn(ev)}`; }
+  if (f.kind === 'event_edit') { const ev = f.data.patch; return `Corrigé en : ${ADM_TYPES[ev.type] || ev.type} ${who(ev)} · ${side(ev)}${mn(ev)}`; }
   if (f.kind === 'event_delete') return 'Événement retiré des stats';
   return f.kind;
 }
@@ -1089,6 +1090,7 @@ function adminEventForm(x) {
     ${f.type === 'goal' ? seg('origin', [['', 'Jeu'], ['pc', 'Sur PC'], ['stroke', 'Sur stroke']]) : ''}
     ${isCard ? seg('who', [['player', 'Joueur'], ['staff', 'Coach / staff']]) : ''}
     ${needNum ? `<label class="adm-num">Numéro du ${f.type === 'goal' ? 'buteur' : 'joueur'}<input class="input" id="admf-num" inputmode="numeric" autocomplete="off" value="${esc(f.number)}" placeholder="vide = #?"></label>` : ''}
+    <label class="adm-num">Minute de jeu <small>(facultatif)</small><input class="input" id="admf-min" inputmode="numeric" autocomplete="off" value="${esc(f.minute)}" placeholder="ex. 23"></label>
     ${isCard && f.who === 'staff' ? `<label class="adm-num">Fonction<select class="input" id="admf-staff">${M.STAFF_ROLES.map((r) => `<option ${r === f.staff ? 'selected' : ''}>${r}</option>`).join('')}</select></label>` : ''}
     <div class="adm-evform-b"><button class="btn" data-action="admin-f-cancel">Annuler</button><button class="btn primary" data-action="admin-f-save">Enregistrer</button></div>
     ${f.mode === 'edit' ? '<button class="linkbtn danger adm-del" data-action="admin-ev-delete">Retirer cet événement des stats</button>' : ''}
@@ -1109,13 +1111,13 @@ function adminMatchView() {
   const dm = (d) => d.split('-').reverse().join('/');
   const tags = [x.added ? '<span class="adm-pill add">ajouté</span>' : '', x.fixes.length && !x.added ? '<span class="adm-pill fix">corrigé</span>' : '', x.excluded ? '<span class="adm-pill excl">exclu des stats</span>' : ''].join('');
   const shown = m.events.filter((e) => ADM_TYPES[e.type] && e.voidedByEventId == null && e.type !== 'void')
-    .sort((p, q) => (p.fixAdded - q.fixAdded) || ((p.runningGameSeconds || 0) - (q.runningGameSeconds || 0)));
+    .sort((p, q) => (p.runningGameSeconds ?? 1e9) - (q.runningGameSeconds ?? 1e9));
   const names = Admin.teamNames(A.list);
   const delFix = (e) => x.fixes.find((f) => f.kind === 'event_delete' && f.data.eventId === e.id);
   const evRow = (e) => {
     const team = e.teamId === m.teamB.id ? m.teamB.name : m.teamA.name;
     const who = e.type === 'goal' || e.type.startsWith('card') ? (e.staff || Admin.num(m, e)) : '';
-    const t = e.runningGameSeconds ? `${Math.floor(e.runningGameSeconds / 60) + 1}'` : '';
+    const t = e.runningGameSeconds != null ? `${Math.floor(e.runningGameSeconds / 60) + 1}'` : '';
     const tag = e.fixDeleted ? '' : e.fixAdded ? '<span class="adm-pill add">ajouté</span>' : e.fixEdited ? '<span class="adm-pill fix">corrigé</span>' : '';
     return `<div class="adm-row adm-ev ${e.fixDeleted ? 'del' : 'click'}" ${e.fixDeleted ? '' : `data-action="admin-ev-edit" data-id="${esc(e.id)}"`}>
       ${adminEvIcon(e)}
@@ -1492,7 +1494,7 @@ async function readNamesFile(f) {
 
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 52;
+const APP_VERSION = 53;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }
@@ -2421,7 +2423,7 @@ const actions = {
     if (!Object.keys(data).length) return toast('Rien n\u2019a changé');
     adminAddFix('match_edit', x.id, data).then((r) => { if (r) { adminState.editInfo = false; render(); } });
   },
-  'admin-ev-add': () => { adminState.form = { mode: 'add', type: 'goal', color: 'cardYellow', side: 'A', origin: '', who: 'player', staff: M.STAFF_ROLES[0], number: '' }; render(); },
+  'admin-ev-add': () => { adminState.form = { mode: 'add', type: 'goal', color: 'cardYellow', side: 'A', origin: '', who: 'player', staff: M.STAFF_ROLES[0], number: '', minute: '', minute0: '' }; render(); },
   'admin-ev-edit': (d) => {
     const x = adminState.list.find((y) => y.id === adminState.edit);
     const e = x.m.events.find((y) => y.id === d.id);
@@ -2429,21 +2431,26 @@ const actions = {
     adminState.form = { mode: 'edit', eventId: e.id, added: !!e.fixAdded, type: card ? 'card' : e.type, color: card ? e.type : 'cardYellow',
       side: e.teamId === x.m.teamB.id ? 'B' : 'A', origin: e.origin || '', who: e.staff ? 'staff' : 'player', staff: e.staff || M.STAFF_ROLES[0],
       number: e.staff ? '' : Admin.num(x.m, e).replace(/^#\??/, '') };
+    const min = e.runningGameSeconds != null ? String(Math.floor(e.runningGameSeconds / 60) + 1) : '';
+    adminState.form.minute = adminState.form.minute0 = min;
     render();
   },
   'admin-f': (d) => {
     const f = adminState.form;
-    const n = document.getElementById('admf-num'), st = document.getElementById('admf-staff');
-    if (n) f.number = n.value; if (st) f.staff = st.value;
+    const n = document.getElementById('admf-num'), st = document.getElementById('admf-staff'), mn = document.getElementById('admf-min');
+    if (n) f.number = n.value; if (st) f.staff = st.value; if (mn) f.minute = mn.value;
     f[d.k] = d.v; render();
   },
   'admin-f-cancel': () => { adminState.form = null; render(); },
   'admin-f-save': async () => {
     const f = adminState.form;
     const n = document.getElementById('admf-num'), st = document.getElementById('admf-staff');
-    if (n) f.number = n.value.replace(/\D/g, ''); if (st) f.staff = st.value;
+    const mn = document.getElementById('admf-min');
+    if (n) f.number = n.value.replace(/\D/g, ''); if (st) f.staff = st.value; if (mn) f.minute = mn.value.replace(/\D/g, '');
     const card = f.type === 'card';
     const ev = { type: card ? f.color : f.type, side: f.side };
+    // la minute n'est envoyée que si elle a été tapée ou changée : sinon le temps exact d'origine est gardé
+    if (f.minute && f.minute !== f.minute0) ev.minute = Number(f.minute);
     if (f.type === 'goal') { ev.number = f.number; if (f.origin) ev.origin = f.origin; }
     if (card) { if (f.who === 'staff') ev.staff = f.staff; else ev.number = f.number; }
     const row = f.mode === 'add'

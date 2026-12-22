@@ -35,8 +35,11 @@ export function similarNames(names) {
   return [...groups.values()].filter((g) => g.length > 1);
 }
 
-function toEvent(m, ev, id) {
-  return { id, type: ev.type, teamId: ev.side === 'B' ? m.teamB.id : m.teamA.id, playerId: null,
+// minute : minute de jeu (1 = première minute). Sans minute, une correction garde le temps de l'événement d'origine.
+function toEvent(m, ev, id, base) {
+  const min = Number.parseInt(ev.minute, 10);
+  const secs = min > 0 ? (min - 1) * 60 : base?.runningGameSeconds ?? null;
+  return { id, type: ev.type, runningGameSeconds: secs, periodIndex: min > 0 ? null : base?.periodIndex ?? null, teamId: ev.side === 'B' ? m.teamB.id : m.teamA.id, playerId: null,
     number: ev.staff ? null : String(ev.number ?? '').trim(), origin: ev.type === 'goal' ? ev.origin || null : null,
     staff: ev.type.startsWith('card') ? ev.staff || null : null, fixAdded: true, voidedByEventId: null };
 }
@@ -53,7 +56,7 @@ function applyFixes(m, fixes, rename) {
       c.events.push(toEvent(c, f.data.event, f.id));
     } else if (f.kind === 'event_edit') {
       const i = c.events.findIndex((e) => e.id === f.data.eventId);
-      if (i >= 0) { const e = toEvent(c, f.data.patch, c.events[i].id); e.fixAdded = !!c.events[i].fixAdded; e.fixEdited = true; c.events[i] = e; }
+      if (i >= 0) { const e = toEvent(c, f.data.patch, c.events[i].id, c.events[i]); e.fixAdded = !!c.events[i].fixAdded; e.fixEdited = true; c.events[i] = e; }
     } else if (f.kind === 'event_delete') {
       const e = c.events.find((x) => x.id === f.data.eventId);
       if (e) e.fixDeleted = true;
