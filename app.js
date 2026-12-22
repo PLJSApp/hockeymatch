@@ -973,7 +973,7 @@ function calendarSheetBody(s) {
 // MARK: - Écran Compte
 
 // MARK: - Administration (21/12/2026) : visible seulement si le serveur reconnaît le compte comme administrateur
-const adminState = { ok: false, checkedFor: null, rows: null, list: null, loading: false, error: '', tab: 'equipes', season: null, team: '' };
+const adminState = { ok: false, checkedFor: null, rows: null, fixes: [], list: null, loading: false, error: '', tab: 'equipes', season: null, team: '', edit: null, form: null, addMatch: false, merge: false, busy: false };
 function checkAdmin() {
   const uid = Sync.state.user?.id || null;
   if (adminState.checkedFor === uid) return;
@@ -987,8 +987,11 @@ async function loadAdmin() {
   adminState.loading = true; adminState.error = '';
   render();
   try {
-    adminState.rows = await Sync.adminMatches();
-    adminState.list = Admin.prepare(adminState.rows);
+    const [rows, fixes] = await Promise.all([Sync.adminMatches(), Sync.adminFixes().catch(() => null)]);
+    adminState.rows = rows;
+    adminState.fixes = fixes || [];
+    adminState.fixesOk = !!fixes; // false tant que admin-corrections.sql n'a pas été lancé
+    adminState.list = Admin.prepare(rows, adminState.fixes);
     if (!adminState.season) adminState.season = Admin.seasons(adminState.list)[0] || Admin.currentSeason();
   } catch (e) {
     adminState.error = e?.message || 'Chargement impossible';
@@ -996,8 +999,194 @@ async function loadAdmin() {
   adminState.loading = false;
   render();
 }
+// Corrections : enregistrées à part (hmm_admin_fixes), jamais dans le match de l'arbitre
+async function adminAddFix(kind, matchId, data) {
+  const A = adminState;
+  if (A.busy) return null;
+  A.busy = true;
+  try {
+    const row = await Sync.adminFixAdd(kind, matchId, data);
+    A.fixes.push(row);
+    A.list = Admin.prepare(A.rows, A.fixes);
+    return row;
+  } catch (e) {
+    toast(e?.message || 'Correction impossible');
+    return null;
+  } finally { A.busy = false; render(); }
+}
+async function adminUndoFix(id) {
+  const A = adminState;
+  if (A.busy) return;
+  A.busy = true;
+  try {
+    await Sync.adminFixDelete(id);
+    const f = A.fixes.find((x) => x.id === id);
+    A.fixes = A.fixes.filter((x) => x.id !== id && !(f?.kind === 'match_add' && x.match_id === f.match_id));
+    A.list = Admin.prepare(A.rows, A.fixes);
+  } catch (e) {
+    toast(e?.message || 'Annulation impossible');
+  } finally { A.busy = false; render(); }
+}
+const ADM_TYPES = { goal: 'But', penaltyCorner: 'PC', stroke: 'Stroke', cardGreen: 'Carton vert', cardYellow: 'Carton jaune', cardRed: 'Carton rouge' };
+let adminTeamCache = { list: null, map: null };
+function adminBadge(name, size = '') {
+  if (adminTeamCache.list !== adminState.list) adminTeamCache = { list: adminState.list, map: new Map(Admin.stats(adminState.list || [], {}).teams.map((t) => [t.equipe, t])) };
+  const t = adminTeamCache.map.get(name) || {};
+  return `<span class="adm-badge ${size}">${Report.rpBadge(t.logo, name, t.color || Colors.DEFAULT_A)}</span>`;
+}
+function adminEvIcon(e) {
+  if (e.type === 'goal') return `<span class="adm-evi">${Report.ballIcon(e.origin)}</span>`;
+  if (e.type === 'penaltyCorner') return '<span class="adm-evi"><span class="adm-tag pc">PC</span></span>';
+  if (e.type === 'stroke') return '<span class="adm-evi"><span class="adm-tag stroke">PS</span></span>';
+  return `<span class="adm-evi"><span class="tl-card" style="background:${Report.EV_COLORS[e.type]}"></span></span>`;
+}
+function adminScore(m) {
+  const g = Admin.valid(m).filter((e) => e.type === 'goal');
+  return [g.filter((e) => e.teamId === m.teamA.id).length, g.filter((e) => e.teamId === m.teamB.id).length];
+}
+function adminDescribe(f, x) {
+  const m = x?.m;
+  const side = (ev) => (m ? (ev.side === 'B' ? m.teamB.name : m.teamA.name) : '');
+  const who = (ev) => (ev.staff || (ev.type === 'goal' || ev.type?.startsWith('card') ? (ev.number ? `#${ev.number}` : '#?') : ''));
+  if (f.kind === 'exclude') return 'Match exclu des stats';
+  if (f.kind === 'match_edit') return ['Modifié :', f.data.date && `date ${f.data.date.split('-').reverse().join('/')}`, f.data.teamA && `équipe A « ${f.data.teamA} »`, f.data.teamB && `équipe B « ${f.data.teamB} »`].filter(Boolean).join(' ');
+  if (f.kind === 'event_add') { const ev = f.data.event; return `Ajouté : ${ADM_TYPES[ev.type] || ev.type} ${who(ev)} · ${side(ev)}`; }
+  if (f.kind === 'event_edit') { const ev = f.data.patch; return `Corrigé en : ${ADM_TYPES[ev.type] || ev.type} ${who(ev)} · ${side(ev)}`; }
+  if (f.kind === 'event_delete') return 'Événement retiré des stats';
+  return f.kind;
+}
+
+function adminAddMatchView() {
+  const names = Admin.teamNames(adminState.list || []);
+  return `
+    <div class="topbar">
+      <div class="side"><button class="linkbtn" data-action="admin-add-cancel">Annuler</button></div>
+      <h1>Ajouter un match</h1>
+      <div class="side right"></div>
+    </div>
+    <div class="adm-note">Pour un match qui n'a pas été encodé dans l'appli. Il ne compte que dans ces statistiques ; aucun arbitre ne le voit.</div>
+    <div class="adm-form">
+      <label>Date<input class="input" type="date" id="adm-new-date" value="${new Date().toISOString().slice(0, 10)}"></label>
+      <label>Équipe A (à domicile)<input class="input" id="adm-new-a" list="adm-names" autocomplete="off" placeholder="ex. Old Club U14B-1"></label>
+      <label>Équipe B<input class="input" id="adm-new-b" list="adm-names" autocomplete="off"></label>
+      <label>Arbitre <small>(facultatif)</small><input class="input" id="adm-new-ump" autocomplete="off" placeholder="e-mail ou nom"></label>
+      <datalist id="adm-names">${names.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+      <button class="btn block primary" data-action="admin-add-create">Créer le match</button>
+      <p class="hint">Ensuite, ajoute les buts, PC et cartons dans l'écran du match.</p>
+    </div>`;
+}
+
+function adminEventForm(x) {
+  const f = adminState.form, m = x.m;
+  const seg = (k, opts) => `<div class="seg adm-seg">${opts.map(([v, l]) => `<button data-action="admin-f" data-k="${k}" data-v="${esc(v)}" class="${f[k] === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  const isCard = f.type === 'card';
+  const needNum = f.type === 'goal' || (isCard && f.who === 'player');
+  return `<div class="adm-evform">
+    <div class="adm-evform-h">${f.mode === 'add' ? 'Ajouter un événement' : 'Corriger l\u2019événement'}</div>
+    ${seg('type', [['goal', 'But'], ['penaltyCorner', 'PC'], ['stroke', 'Stroke'], ['card', 'Carton']])}
+    ${isCard ? seg('color', [['cardGreen', 'Vert'], ['cardYellow', 'Jaune'], ['cardRed', 'Rouge']]) : ''}
+    ${seg('side', [['A', esc(m.teamA.name)], ['B', esc(m.teamB.name)]])}
+    ${f.type === 'goal' ? seg('origin', [['', 'Jeu'], ['pc', 'Sur PC'], ['stroke', 'Sur stroke']]) : ''}
+    ${isCard ? seg('who', [['player', 'Joueur'], ['staff', 'Coach / staff']]) : ''}
+    ${needNum ? `<label class="adm-num">Numéro du ${f.type === 'goal' ? 'buteur' : 'joueur'}<input class="input" id="admf-num" inputmode="numeric" autocomplete="off" value="${esc(f.number)}" placeholder="vide = #?"></label>` : ''}
+    ${isCard && f.who === 'staff' ? `<label class="adm-num">Fonction<select class="input" id="admf-staff">${M.STAFF_ROLES.map((r) => `<option ${r === f.staff ? 'selected' : ''}>${r}</option>`).join('')}</select></label>` : ''}
+    <div class="adm-evform-b"><button class="btn" data-action="admin-f-cancel">Annuler</button><button class="btn primary" data-action="admin-f-save">Enregistrer</button></div>
+    ${f.mode === 'edit' ? '<button class="linkbtn danger adm-del" data-action="admin-ev-delete">Retirer cet événement des stats</button>' : ''}
+  </div>`;
+}
+
+function adminMatchView() {
+  const A = adminState;
+  const x = A.list.find((y) => y.id === A.edit);
+  const top = `
+    <div class="topbar">
+      <div class="side"><button class="linkbtn" data-action="admin-edit-close">‹ Matchs</button></div>
+      <h1>Match</h1>
+      <div class="side right"></div>
+    </div>`;
+  if (!x) return top + '<div class="panel"><span class="hint">Ce match n\'est plus dans la liste (doublon ou supprimé).</span></div>';
+  const m = x.m, [a, b] = adminScore(m);
+  const dm = (d) => d.split('-').reverse().join('/');
+  const tags = [x.added ? '<span class="adm-pill add">ajouté</span>' : '', x.fixes.length && !x.added ? '<span class="adm-pill fix">corrigé</span>' : '', x.excluded ? '<span class="adm-pill excl">exclu des stats</span>' : ''].join('');
+  const shown = m.events.filter((e) => ADM_TYPES[e.type] && e.voidedByEventId == null && e.type !== 'void')
+    .sort((p, q) => (p.fixAdded - q.fixAdded) || ((p.runningGameSeconds || 0) - (q.runningGameSeconds || 0)));
+  const names = Admin.teamNames(A.list);
+  const delFix = (e) => x.fixes.find((f) => f.kind === 'event_delete' && f.data.eventId === e.id);
+  const evRow = (e) => {
+    const team = e.teamId === m.teamB.id ? m.teamB.name : m.teamA.name;
+    const who = e.type === 'goal' || e.type.startsWith('card') ? (e.staff || Admin.num(m, e)) : '';
+    const t = e.runningGameSeconds ? `${Math.floor(e.runningGameSeconds / 60) + 1}'` : '';
+    const tag = e.fixDeleted ? '' : e.fixAdded ? '<span class="adm-pill add">ajouté</span>' : e.fixEdited ? '<span class="adm-pill fix">corrigé</span>' : '';
+    return `<div class="adm-row adm-ev ${e.fixDeleted ? 'del' : 'click'}" ${e.fixDeleted ? '' : `data-action="admin-ev-edit" data-id="${esc(e.id)}"`}>
+      ${adminEvIcon(e)}
+      <div class="adm-main"><div class="adm-l1"><b>${ADM_TYPES[e.type]}${who ? ` <span class="num">${esc(who)}</span>` : ''}</b>${tag}</div>
+        <div class="adm-l2"><span class="ell">${esc(team)}</span><span>${t}</span></div></div>
+      ${e.fixDeleted ? `<button class="linkbtn" data-action="admin-undo" data-id="${esc(delFix(e)?.id || '')}">Rétablir</button>` : '<span class="chev">›</span>'}
+    </div>`;
+  };
+  return `${top}
+    <div class="adm-mhead">
+      <div class="adm-mdate">${dm(x.day)} · ${esc(x.email)}</div>
+      <div class="adm-mteams">
+        <span>${adminBadge(m.teamA.name, 'lg')}<b>${esc(m.teamA.name)}</b></span>
+        <strong class="num">${a}-${b}</strong>
+        <span>${adminBadge(m.teamB.name, 'lg')}<b>${esc(m.teamB.name)}</b></span>
+      </div>
+      ${tags ? `<div class="adm-mtags">${tags}</div>` : ''}
+    </div>
+    <div class="adm-note">Les corrections ne comptent que dans ces statistiques : le match et le rapport de l'arbitre ne changent pas.</div>
+
+    <div class="adm-h">Buts, PC et cartons <button class="linkbtn" data-action="admin-ev-add">+ Ajouter</button></div>
+    ${A.form ? adminEventForm(x) : ''}
+    <div class="adm-list">${shown.map(evRow).join('') || '<div class="adm-empty">Aucun événement</div>'}</div>
+
+    ${A.editInfo ? `<div class="adm-h">Date et équipes <button class="linkbtn" data-action="admin-info">Fermer</button></div>
+    <div class="adm-form">
+      <label>Date<input class="input" type="date" id="adm-ed-date" value="${esc(x.day)}"></label>
+      <label>Équipe A<input class="input" id="adm-ed-a" list="adm-names" value="${esc(m.teamA.name)}" autocomplete="off"></label>
+      <label>Équipe B<input class="input" id="adm-ed-b" list="adm-names" value="${esc(m.teamB.name)}" autocomplete="off"></label>
+      <datalist id="adm-names">${names.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+      <button class="btn block primary" data-action="admin-ed-save">Enregistrer</button>
+    </div>` : '<button class="adm-tool" data-action="admin-info">Modifier la date ou les équipes<span class="chev">›</span></button>'}
+
+    ${x.added
+      ? `<button class="btn block danger" data-action="admin-undo" data-id="${esc(A.fixes.find((f) => f.kind === 'match_add' && f.match_id === x.id)?.id || '')}">Supprimer ce match ajouté</button>`
+      : x.excluded
+        ? `<button class="btn block" data-action="admin-undo" data-id="${esc(x.fixes.find((f) => f.kind === 'exclude')?.id || '')}">Remettre ce match dans les stats</button>`
+        : '<button class="btn block danger" data-action="admin-exclude">Exclure ce match des stats</button>'}
+
+    ${x.fixes.length ? `<div class="adm-h">Corrections (${x.fixes.length})</div>
+    <div class="adm-list">${x.fixes.map((f) => `<div class="adm-row"><div class="adm-main"><div class="adm-l1"><span>${esc(adminDescribe(f, x))}</span></div>
+      <div class="adm-l2"><span>${new Date(f.created_at).toLocaleDateString('fr-BE')}</span></div></div>
+      <button class="linkbtn" data-action="admin-undo" data-id="${esc(f.id)}">Annuler</button></div>`).join('')}</div>` : ''}`;
+}
+
+function adminMergePanel() {
+  const A = adminState;
+  const renames = A.fixes.filter((f) => f.kind === 'rename');
+  const names = Admin.teamNames(A.list);
+  const groups = Admin.similarNames(names);
+  return `<div class="adm-merge">
+    <div class="adm-evform-h">Fusionner des noms d'équipe</div>
+    <p class="hint">Quand le même club ou la même équipe a été encodé sous deux noms, choisis le nom à garder : tout est regroupé dans les stats.</p>
+    ${groups.length ? `<div class="adm-h2">Noms qui se ressemblent</div>${groups.map((g) => `<div class="adm-sug">
+      ${g.map((n) => `<span class="adm-sugn">${esc(n)}</span>`).join('<span class="hint"> / </span>')}
+      <div class="adm-sugb">${g.map((n) => `<button class="btn small" data-action="admin-merge-to" data-to="${esc(n)}" data-from="${esc(JSON.stringify(g.filter((y) => y !== n)))}">Garder « ${esc(n)} »</button>`).join('')}</div></div>`).join('')}` : ''}
+    <div class="adm-h2">Fusion manuelle</div>
+    <div class="adm-form tight">
+      <label>Remplacer<select class="input" id="adm-mg-from"><option value="">Choisir un nom…</option>${names.map((n) => `<option>${esc(n)}</option>`).join('')}</select></label>
+      <label>par<input class="input" id="adm-mg-to" list="adm-names" autocomplete="off" placeholder="nom à garder"></label>
+      <datalist id="adm-names">${names.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+      <button class="btn block" data-action="admin-merge-manual">Fusionner</button>
+    </div>
+    ${renames.length ? `<div class="adm-h2">Fusions actives</div>${renames.map((f) => `<div class="adm-sug row"><span>${esc(f.data.from)} <b>→</b> ${esc(f.data.to)}</span><button class="linkbtn" data-action="admin-undo" data-id="${esc(f.id)}">Annuler</button></div>`).join('')}` : ''}
+  </div>`;
+}
+
 function adminView() {
   const A = adminState;
+  if (A.list && A.addMatch) return adminAddMatchView();
+  if (A.list && A.edit) return adminMatchView();
   const top = `
     <div class="topbar">
       <div class="side"><button class="linkbtn" data-action="admin-back">‹ Compte</button></div>
@@ -1011,7 +1200,7 @@ function adminView() {
   const info = new Map(all.teams.map((t) => [t.equipe, t]));
   const seasons = Admin.seasons(A.list);
   const teams = Admin.teamNames(A.list.filter((x) => x.season === A.season));
-  const tabs = [['equipes', 'Équipes'], ['arbitres', 'Arbitres'], ['buteurs', 'Buteurs'], ['cartons', 'Cartons'], ...(A.team ? [['matchs', 'Matchs']] : [])];
+  const tabs = [['equipes', 'Équipes'], ['arbitres', 'Arbitres'], ['buteurs', 'Buteurs'], ['cartons', 'Cartons'], ['matchs', 'Matchs']];
   const tab = tabs.some(([k]) => k === A.tab) ? A.tab : 'equipes';
   const dm = (d) => d.split('-').reverse().slice(0, 2).join('/');
   const dec = (x) => x.toFixed(1).replace('.', ',');
@@ -1038,9 +1227,11 @@ function adminView() {
     ${kpi(nCards ? `<span class="adm-kc">${chips(cards)}</span>` : '0', 'cartons', `${st.count ? dec(nCards / st.count) : '0'} par match`)}
   </div>`;
 
-  let body = '';
+  let body = '', pre = '';
   if (tab === 'equipes') {
     const maxG = Math.max(1, ...st.teams.map((t) => t.bp + t.bc));
+    const nSim = Admin.similarNames(Admin.teamNames(A.list)).length;
+    pre = A.merge ? adminMergePanel() : `<button class="adm-tool" data-action="admin-merge">Fusionner des noms d'équipe${nSim ? ` <span class="adm-pill fix">${nSim} doublon${nSim > 1 ? 's' : ''} probable${nSim > 1 ? 's' : ''}</span>` : ''}<span class="chev">›</span></button>`;
     body = st.teams.map((t) => `
       <div class="adm-row ${A.team ? '' : 'click'}" ${A.team ? '' : `data-action="admin-team" data-team="${esc(t.equipe)}"`}>
         ${badge(t.equipe)}
@@ -1091,14 +1282,21 @@ function adminView() {
         </div>
       </div>`).join('') || empty('Aucun carton');
   } else {
-    body = st.matches.map((x) => `
-      <div class="adm-row adm-match">
-        <span class="adm-date num">${dm(x.date)}</span>
+    const rows = A.list.filter((x) => x.season === A.season && (!A.team || x.m.teamA.name === A.team || x.m.teamB.name === A.team));
+    pre = '<button class="adm-tool" data-action="admin-add-open">+ Ajouter un match qui n\'a pas été encodé<span class="chev">›</span></button>';
+    body = rows.map((x) => {
+      const [a, b] = adminScore(x.m);
+      const tag = x.excluded ? '<span class="adm-pill excl">exclu</span>' : x.added ? '<span class="adm-pill add">ajouté</span>' : x.fixes.length ? '<span class="adm-pill fix">corrigé</span>' : '';
+      return `
+      <div class="adm-row adm-match click ${x.excluded ? 'excluded' : ''}" data-action="admin-edit" data-id="${esc(x.id)}">
+        <span class="adm-date num">${dm(x.day)}</span>
         <div class="adm-main">
-          <div class="adm-vs"><span class="${x.a > x.b ? 'win' : ''}">${badge(x.equipeA)}${esc(x.equipeA)}</span><b class="num">${x.a}-${x.b}</b><span class="${x.b > x.a ? 'win' : ''}">${badge(x.equipeB)}${esc(x.equipeB)}</span></div>
-          <div class="adm-l2"><span class="ell">${esc(x.arbitre)}</span></div>
+          <div class="adm-vs"><span class="${a > b ? 'win' : ''}">${badge(x.m.teamA.name)}${esc(x.m.teamA.name)}</span><b class="num">${a}-${b}</b><span class="${b > a ? 'win' : ''}">${badge(x.m.teamB.name)}${esc(x.m.teamB.name)}</span></div>
+          <div class="adm-l2"><span class="ell">${esc(x.email)}</span>${tag}</div>
         </div>
-      </div>`).join('') || empty('Aucun match');
+        <span class="chev">›</span>
+      </div>`;
+    }).join('') || empty('Aucun match');
   }
   return `${top}
     <div class="adm-filters">
@@ -1108,6 +1306,8 @@ function adminView() {
     ${A.team ? `<div class="adm-sel">${badge(A.team)}<b class="ell">${esc(A.team)}</b><button class="adm-x" data-action="admin-team" data-team="" aria-label="Revenir à toutes les équipes">✕</button></div>` : ''}
     ${kpis}
     <div class="seg adm-tabs">${tabs.map(([k, l]) => `<button data-action="admin-tab" data-v="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('')}</div>
+    ${A.fixesOk === false ? '<div class="adm-note warn">Corrections indisponibles : lance d\'abord admin-corrections.sql dans Supabase.</div>' : ''}
+    ${pre}
     <div class="adm-list">${body}</div>
     <p class="hint adm-foot">Tous les arbitres · matchs de test et doublons exclus · numéros et fonctions seulement${tab === 'equipes' && !A.team ? ' · touche une équipe pour son détail' : ''}</p>
     <button class="btn block adm-xls" data-action="admin-xlsx">Exporter tout en Excel<small>Un onglet par tableau · toutes les saisons et toutes les équipes</small></button>`;
@@ -1292,7 +1492,7 @@ async function readNamesFile(f) {
 
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 51;
+const APP_VERSION = 52;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }
@@ -2182,10 +2382,81 @@ const actions = {
     render();
   },
   'admin-open': () => { go('#/admin'); if (!adminState.list) loadAdmin(); },
-  'admin-back': () => go('#/compte'),
+  'admin-back': () => { adminState.edit = null; adminState.addMatch = false; go('#/compte'); },
   'admin-reload': () => loadAdmin(),
   'admin-tab': (d) => { adminState.tab = d.v; render(); },
   'admin-team': (d) => { adminState.team = d.team || ''; adminState.tab = d.team ? 'matchs' : 'equipes'; render(); window.scrollTo(0, 0); },
+  'admin-edit': (d) => { adminState.edit = d.id; adminState.form = null; adminState.editInfo = false; render(); window.scrollTo(0, 0); },
+  'admin-edit-close': () => { adminState.edit = null; adminState.form = null; render(); },
+  'admin-undo': (d) => { if (d.id) adminUndoFix(d.id); },
+  'admin-exclude': () => adminAddFix('exclude', adminState.edit, {}),
+  'admin-merge': () => { adminState.merge = !adminState.merge; render(); },
+  'admin-merge-to': async (d) => { for (const from of JSON.parse(d.from)) await adminAddFix('rename', null, { from, to: d.to }); },
+  'admin-merge-manual': () => {
+    const from = document.getElementById('adm-mg-from')?.value, to = document.getElementById('adm-mg-to')?.value.trim();
+    if (!from || !to) return toast('Choisis le nom à remplacer et le nom à garder');
+    if (from === to) return toast('Les deux noms sont identiques');
+    adminAddFix('rename', null, { from, to });
+  },
+  'admin-add-open': () => { adminState.addMatch = true; render(); window.scrollTo(0, 0); },
+  'admin-add-cancel': () => { adminState.addMatch = false; render(); },
+  'admin-add-create': async () => {
+    const v = (id) => document.getElementById(id)?.value.trim() || '';
+    const date = v('adm-new-date'), a = v('adm-new-a'), b = v('adm-new-b');
+    if (!date || !a || !b) return toast('Date et deux équipes obligatoires');
+    if (a === b) return toast('Les deux équipes doivent être différentes');
+    const id = crypto.randomUUID();
+    const match = { teamA: { id: 'A', name: a, players: [] }, teamB: { id: 'B', name: b, players: [] }, info: { date }, events: [], arbitre: v('adm-new-ump') || 'Ajouté par l\u2019admin', createdAt: Date.now() };
+    const row = await adminAddFix('match_add', id, { match });
+    if (row) { adminState.addMatch = false; adminState.edit = id; render(); window.scrollTo(0, 0); }
+  },
+  'admin-info': () => { adminState.editInfo = !adminState.editInfo; render(); },
+  'admin-ed-save': () => {
+    const x = adminState.list.find((y) => y.id === adminState.edit);
+    const v = (id) => document.getElementById(id)?.value.trim() || '';
+    const data = {};
+    if (v('adm-ed-date') && v('adm-ed-date') !== x.day) data.date = v('adm-ed-date');
+    if (v('adm-ed-a') && v('adm-ed-a') !== x.m.teamA.name) data.teamA = v('adm-ed-a');
+    if (v('adm-ed-b') && v('adm-ed-b') !== x.m.teamB.name) data.teamB = v('adm-ed-b');
+    if (!Object.keys(data).length) return toast('Rien n\u2019a changé');
+    adminAddFix('match_edit', x.id, data).then((r) => { if (r) { adminState.editInfo = false; render(); } });
+  },
+  'admin-ev-add': () => { adminState.form = { mode: 'add', type: 'goal', color: 'cardYellow', side: 'A', origin: '', who: 'player', staff: M.STAFF_ROLES[0], number: '' }; render(); },
+  'admin-ev-edit': (d) => {
+    const x = adminState.list.find((y) => y.id === adminState.edit);
+    const e = x.m.events.find((y) => y.id === d.id);
+    const card = e.type.startsWith('card');
+    adminState.form = { mode: 'edit', eventId: e.id, added: !!e.fixAdded, type: card ? 'card' : e.type, color: card ? e.type : 'cardYellow',
+      side: e.teamId === x.m.teamB.id ? 'B' : 'A', origin: e.origin || '', who: e.staff ? 'staff' : 'player', staff: e.staff || M.STAFF_ROLES[0],
+      number: e.staff ? '' : Admin.num(x.m, e).replace(/^#\??/, '') };
+    render();
+  },
+  'admin-f': (d) => {
+    const f = adminState.form;
+    const n = document.getElementById('admf-num'), st = document.getElementById('admf-staff');
+    if (n) f.number = n.value; if (st) f.staff = st.value;
+    f[d.k] = d.v; render();
+  },
+  'admin-f-cancel': () => { adminState.form = null; render(); },
+  'admin-f-save': async () => {
+    const f = adminState.form;
+    const n = document.getElementById('admf-num'), st = document.getElementById('admf-staff');
+    if (n) f.number = n.value.replace(/\D/g, ''); if (st) f.staff = st.value;
+    const card = f.type === 'card';
+    const ev = { type: card ? f.color : f.type, side: f.side };
+    if (f.type === 'goal') { ev.number = f.number; if (f.origin) ev.origin = f.origin; }
+    if (card) { if (f.who === 'staff') ev.staff = f.staff; else ev.number = f.number; }
+    const row = f.mode === 'add'
+      ? await adminAddFix('event_add', adminState.edit, { event: ev })
+      : await adminAddFix('event_edit', adminState.edit, { eventId: f.eventId, patch: ev });
+    if (row) { adminState.form = null; render(); }
+  },
+  'admin-ev-delete': async () => {
+    const f = adminState.form;
+    if (f.added) { await adminUndoFix(f.eventId); adminState.form = null; render(); return; }
+    const row = await adminAddFix('event_delete', adminState.edit, { eventId: f.eventId });
+    if (row) { adminState.form = null; render(); }
+  },
   'admin-xlsx': async () => {
     const name = `HockeyMatch-stats-${new Date().toISOString().slice(0, 10)}.xlsx`;
     const file = new File([Xlsx.workbook(Admin.toSheets(adminState.list))], name, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });

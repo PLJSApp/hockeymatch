@@ -267,6 +267,25 @@ export async function adminMatches() {
   return data || [];
 }
 
+/// Corrections de l'administrateur (stats seulement, ne modifient jamais les matchs des arbitres)
+export async function adminFixes() {
+  if (!sb || !state.user) throw new Error('Pas connecté');
+  const { data, error } = await sb.rpc('hmm_admin_fixes_list');
+  if (error) throw new Error(error.message || 'Accès refusé');
+  return data || [];
+}
+export async function adminFixAdd(kind, matchId, data) {
+  if (!sb || !state.user) throw new Error('Pas connecté');
+  const { data: row, error } = await sb.rpc('hmm_admin_fix_add', { p_kind: kind, p_match_id: matchId, p_data: data });
+  if (error) throw new Error(error.message || 'Correction refusée');
+  return row;
+}
+export async function adminFixDelete(id) {
+  if (!sb || !state.user) throw new Error('Pas connecté');
+  const { error } = await sb.rpc('hmm_admin_fix_delete', { p_id: id });
+  if (error) throw new Error(error.message || 'Annulation refusée');
+}
+
 /// Récupère les matchs du compte et les fusionne avec ceux du téléphone.
 export async function pull() {
   if (!sb || !state.user || !navigator.onLine) return;

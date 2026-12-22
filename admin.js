@@ -15,34 +15,95 @@ export function seasonOf(day) {
 }
 export const currentSeason = () => seasonOf(new Date().toISOString().slice(0, 10));
 
-/// Lignes renvoyées par hmm_admin_matches → matchs utilisables, sans tests ni doublons
-export function prepare(rows) {
-  const best = new Map();
-  for (const r of rows || []) {
-    const m = r.data;
-    if (!m?.teamA || !m?.teamB || !Array.isArray(m.events)) continue;
-    if (isTest(m.teamA.name) || isTest(m.teamB.name)) continue;
+// MARK: - Corrections de l'administrateur (22/12/2026)
+// Les corrections (table hmm_admin_fixes) ne touchent jamais le match de l'arbitre : elles sont appliquées ici,
+// sur une copie, uniquement pour les statistiques. Événement de correction : { type, side: 'A'|'B', number, origin, staff }.
+
+const norm = (t) => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const clone = (o) => JSON.parse(JSON.stringify(o));
+
+/// Fusions de noms : « de » → « vers » (en suivant les chaînes A → B → C)
+export function renameMap(fixes) {
+  const map = new Map((fixes || []).filter((f) => f.kind === 'rename' && f.data?.from && f.data?.to).map((f) => [f.data.from, f.data.to]));
+  return (name) => { let n = name, k = 0; while (map.has(n) && k++ < 10) n = map.get(n); return n; };
+}
+
+/// Noms qui ne diffèrent que par les espaces, tirets, accents ou majuscules : candidats à une fusion
+export function similarNames(names) {
+  const groups = new Map();
+  for (const n of names) { const k = norm(n); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(n); }
+  return [...groups.values()].filter((g) => g.length > 1);
+}
+
+function toEvent(m, ev, id) {
+  return { id, type: ev.type, teamId: ev.side === 'B' ? m.teamB.id : m.teamA.id, playerId: null,
+    number: ev.staff ? null : String(ev.number ?? '').trim(), origin: ev.type === 'goal' ? ev.origin || null : null,
+    staff: ev.type.startsWith('card') ? ev.staff || null : null, fixAdded: true, voidedByEventId: null };
+}
+
+/// Applique les corrections d'un match à une copie
+function applyFixes(m, fixes, rename) {
+  const c = clone(m);
+  for (const f of fixes) {
+    if (f.kind === 'match_edit') {
+      if (f.data.date) c.info = { ...(c.info || {}), date: f.data.date };
+      if (f.data.teamA) c.teamA.name = f.data.teamA;
+      if (f.data.teamB) c.teamB.name = f.data.teamB;
+    } else if (f.kind === 'event_add' && f.data.event) {
+      c.events.push(toEvent(c, f.data.event, f.id));
+    } else if (f.kind === 'event_edit') {
+      const i = c.events.findIndex((e) => e.id === f.data.eventId);
+      if (i >= 0) { const e = toEvent(c, f.data.patch, c.events[i].id); e.fixAdded = !!c.events[i].fixAdded; e.fixEdited = true; c.events[i] = e; }
+    } else if (f.kind === 'event_delete') {
+      const e = c.events.find((x) => x.id === f.data.eventId);
+      if (e) e.fixDeleted = true;
+    }
+  }
+  c.teamA.name = rename(c.teamA.name); c.teamB.name = rename(c.teamB.name);
+  return c;
+}
+
+/// Lignes de hmm_admin_matches + corrections → matchs utilisables, sans tests ni doublons.
+/// Les matchs exclus restent dans la liste (excluded: true) pour pouvoir annuler l'exclusion, mais ne comptent pas.
+export function prepare(rows, fixes = []) {
+  const rename = renameMap(fixes);
+  const byMatch = new Map();
+  for (const f of fixes) if (f.match_id) { if (!byMatch.has(f.match_id)) byMatch.set(f.match_id, []); byMatch.get(f.match_id).push(f); }
+  const added = fixes.filter((f) => f.kind === 'match_add' && f.data?.match)
+    .map((f) => ({ id: f.match_id, email: f.data.match.arbitre || 'Ajouté par l\u2019admin', data: f.data.match, added: true }));
+  const best = new Map(), excluded = [];
+  for (const r of [...(rows || []), ...added]) {
+    if (!r.data?.teamA || !r.data?.teamB || !Array.isArray(r.data.events)) continue;
+    if (isTest(r.data.teamA.name) || isTest(r.data.teamB.name)) continue;
+    const fx = (byMatch.get(r.id) || []).filter((f) => f.kind !== 'match_add');
+    const m = applyFixes(r.data, fx, rename);
     const day = dayOf(m);
+    const x = { id: r.id, email: r.email, m, original: r.data, day, season: seasonOf(day), fixes: fx, added: !!r.added,
+      excluded: fx.some((f) => f.kind === 'exclude') };
+    if (x.excluded) { excluded.push(x); continue; }
     const key = `${day}|${[m.teamA.name, m.teamB.name].sort().join('|')}`;
     const cur = best.get(key);
-    if (!cur || m.events.length > cur.m.events.length) best.set(key, { id: r.id, email: r.email, m, day, season: seasonOf(day) });
+    // un match ajouté ou corrigé par l'admin l'emporte sur un doublon ; sinon la version la plus complète
+    const score = (y) => (y.added || y.fixes.length ? 1e6 : 0) + y.m.events.length;
+    if (!cur || score(x) > score(cur)) best.set(key, x);
   }
-  return [...best.values()].sort((a, b) => b.day.localeCompare(a.day));
+  return [...best.values(), ...excluded].sort((a, b) => b.day.localeCompare(a.day));
 }
 
 export const seasons = (list) => [...new Set(list.map((x) => x.season))].sort().reverse();
 export const teamNames = (list) => [...new Set(list.flatMap((x) => [x.m.teamA.name, x.m.teamB.name]))].sort((a, b) => a.localeCompare(b));
 
-const num = (m, e) => {
+export const num = (m, e) => {
+  if (e.number != null) return e.number ? `#${e.number}` : '#?';
   const p = [...(m.teamA.players || []), ...(m.teamB.players || [])].find((x) => x.id === e.playerId);
   return p ? `#${p.number}` : '#?';
 };
-const valid = (m) => m.events.filter((e) => M.isValidEvent(e));
+export const valid = (m) => m.events.filter((e) => M.isValidEvent(e) && !e.fixDeleted);
 const CARD = { cardGreen: 'v', cardYellow: 'j', cardRed: 'r' };
 
 /// Toutes les statistiques d'une saison (et éventuellement d'une équipe)
 export function stats(all, { season, team } = {}) {
-  const list = all.filter((x) => (!season || x.season === season)
+  const list = all.filter((x) => !x.excluded && (!season || x.season === season)
     && (!team || x.m.teamA.name === team || x.m.teamB.name === team));
   const umpires = new Map(), teams = new Map(), scorers = new Map(), cards = new Map(), matches = [];
   const T = (name) => {
@@ -58,7 +119,7 @@ export function stats(all, { season, team } = {}) {
     // score
     const goalsA = evs.filter((e) => e.type === 'goal' && e.teamId === m.teamA.id).length;
     const goalsB = evs.filter((e) => e.type === 'goal' && e.teamId === m.teamB.id).length;
-    matches.push({ id: x.id, date: x.day, a: goalsA, b: goalsB, equipeA: m.teamA.name, equipeB: m.teamB.name, score: `${goalsA}-${goalsB}`, arbitre: x.email });
+    matches.push({ id: x.id, date: x.day, a: goalsA, b: goalsB, fixed: x.fixes.length > 0, added: x.added, equipeA: m.teamA.name, equipeB: m.teamB.name, score: `${goalsA}-${goalsB}`, arbitre: x.email });
     for (const [t, bp, bc, key] of [[m.teamA, goalsA, goalsB, 'A'], [m.teamB, goalsB, goalsA, 'B']]) {
       const s = T(t.name);
       // couleur et logo du match le plus récent (la liste est triée du plus récent au plus ancien)

@@ -905,3 +905,52 @@ body.direct .st.pause { color: #7A3500; }
 .adm-av { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--green-soft); color: var(--green); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; }
 .adm-sel b { min-width: 0; }
 .adm-x { flex: none; width: 32px; height: 32px; border-radius: 50%; border: 0; background: #ECEFF1; color: var(--text-2); font-size: 15px; cursor: pointer; }
+/* Corrections de l'administrateur (22/12/2026) */
+.adm-tool { display: flex; align-items: center; gap: 8px; width: 100%; background: var(--card); border: 0; border-radius: 14px; padding: 13px 14px; font: inherit; font-size: 15px; font-weight: 600; color: var(--green); text-align: left; cursor: pointer; }
+.adm-tool .chev { margin-left: auto; color: var(--text-3); font-size: 22px; line-height: 1; }
+.adm-pill { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; white-space: nowrap; flex: none; }
+.adm-pill.fix { background: var(--orange-bg); color: var(--orange-text); }
+.adm-pill.add { background: var(--green-soft); color: var(--green); }
+.adm-pill.excl { background: #ECEFF1; color: var(--text-2); }
+.adm-row.excluded { opacity: .55; }
+.adm-note { background: var(--green-soft); color: var(--green); border-radius: 12px; padding: 10px 12px; font-size: 13px; }
+.adm-note.warn { background: var(--orange-bg); color: var(--orange-text); }
+.adm-h { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-3); padding: 6px 4px 0; }
+.adm-h .linkbtn { text-transform: none; letter-spacing: 0; font-size: 15px; }
+.adm-h2 { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-3); margin: 12px 0 6px; }
+.adm-form { background: var(--card); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.adm-form.tight { padding: 0; background: none; }
+.adm-form label, .adm-num { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.adm-form label small { font-weight: 400; color: var(--text-3); }
+.adm-form .input, .adm-num .input { height: 44px; font-size: 16px; }
+.adm-mhead { background: var(--card); border-radius: 14px; padding: 14px 12px; display: flex; flex-direction: column; gap: 10px; }
+.adm-mdate { text-align: center; font-size: 13px; color: var(--text-3); }
+.adm-mteams { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 8px; }
+.adm-mteams > span { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; font-size: 14px; }
+.adm-mteams strong { font-family: 'Oswald', 'Arial Narrow', sans-serif; font-size: 34px; font-weight: 600; padding-top: 6px; }
+.adm-badge.lg .rp-badge { width: 48px; height: 48px; border-radius: 12px; font-size: 18px; }
+.adm-mtags { display: flex; justify-content: center; gap: 6px; }
+.adm-evi { flex: none; width: 30px; display: flex; justify-content: center; }
+.adm-evi .ball { width: 20px; height: 20px; }
+.adm-evi .tl-card { width: 13px; height: 18px; border-radius: 2px; display: inline-block; }
+.adm-tag { font-size: 12px; font-weight: 700; }
+.adm-tag.pc { color: #D9690B; } .adm-tag.stroke { color: #7C3AED; }
+.adm-ev .adm-l1 b { font-size: 15px; }
+.adm-ev.del { background: #FAFBFC; }
+.adm-ev.del .adm-main { text-decoration: line-through; color: var(--text-3); }
+.adm-evform { background: var(--card); border: 2px solid var(--green); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.adm-evform-h { font-weight: 700; font-size: 16px; }
+.adm-seg { display: flex; }
+.adm-seg button { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-evform-b { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.adm-evform-b .btn { height: 42px; padding: 0 16px; }
+.linkbtn.danger { color: var(--red-text); }
+.adm-merge { background: var(--card); border-radius: 14px; padding: 12px; }
+.adm-merge .hint { margin: 4px 0 0; }
+.adm-sug { border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin-bottom: 8px; font-size: 14px; }
+.adm-sug.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.adm-sugn { font-weight: 600; }
+.adm-sugb { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.btn.small { height: 34px; padding: 0 10px; font-size: 13px; }
+.adm-evform-b .btn { flex: 1; }
+.adm-del { align-self: center; font-size: 14px; }
