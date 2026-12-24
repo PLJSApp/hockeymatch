@@ -147,7 +147,7 @@ export function stats(all, { season, team } = {}) {
       else if (CARD[e.type]) {
         const c = CARD[e.type];
         u[c]++; s[c]++;
-        const who = e.staff ? e.staff : e.playerId ? num(m, e) : 'sans numéro';
+        const who = e.staff ? e.staff : e.number ? `#${e.number}` : e.playerId ? num(m, e) : 'sans numéro';
         const k = `${side(e)}|${who}`;
         const cc = cards.get(k) || { equipe: side(e), qui: who, v: 0, j: 0, r: 0, dates: new Set() };
         cc[c]++; cc.dates.add(x.day);

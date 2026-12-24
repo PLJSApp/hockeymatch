@@ -1222,7 +1222,7 @@ function adminView() {
   const kpi = (big, label, sub) => `<div class="adm-kpi"><b>${big}</b><span>${label}</span><small>${sub}</small></div>`;
   const kpis = `<div class="adm-kpis">
     ${A.team
-      ? kpi(`${one?.g || 0}-${one?.n || 0}-${one?.p || 0}`, 'Bilan', `${st.count} match${st.count > 1 ? 's' : ''} · G-N-P`)
+      ? kpi(`${one?.g || 0}-${one?.n || 0}-${one?.p || 0}`, 'bilan G-N-P', `${st.count} match${st.count > 1 ? 's' : ''}`)
       : kpi(st.count, `match${st.count > 1 ? 's' : ''}`, `${st.umpires.length} arbitre${st.umpires.length > 1 ? 's' : ''}`)}
     ${kpi(A.team ? `${goals}-${one?.bc || 0}` : goals, 'buts', `${st.count ? dec(goals / st.count) : '0'} par match`)}
     ${kpi(pc ? `${pct(pcb, pc)} %` : '–', 'PC convertis', pc ? `${pcb} sur ${pc}` : 'aucun PC')}
@@ -1494,7 +1494,7 @@ async function readNamesFile(f) {
 
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 53;
+const APP_VERSION = 55;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }

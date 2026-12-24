@@ -18,7 +18,98 @@ const token = new URLSearchParams(location.search).get('t') || '';
 const fromClub = new URLSearchParams(location.search).get('from') === 'club';
 const backLink = fromClub ? '<a class="sv-back" href="direct.html">‹ Tous les matchs en direct</a>' : '';
 
-const ui = { snap: null, status: 'loading', connected: false };
+const ui = { snap: null, status: 'loading', connected: false, reacts: new Map() };
+
+// MARK: - Réactions des parents (24/12/2026)
+// Uniquement des réactions toutes faites, jamais de texte. Pour ajouter une réaction plus tard :
+// une ligne ici, avec un code court en minuscules (k) et soit un emoji (e), soit une petite image (img: 'icons/stickers/xxx.png').
+// Le serveur n'a pas besoin d'être modifié.
+const REACTIONS = [
+  { k: 'clap', e: '👏', l: 'Bravo' },
+  { k: 'like', e: '👍', l: 'Bien joué' },
+  { k: 'fire', e: '🔥', l: 'Ça chauffe' },
+  { k: 'strong', e: '💪', l: 'Allez' },
+  { k: 'heart', e: '❤️', l: 'Fier' },
+];
+const RX = new Map(REACTIONS.map((r) => [r.k, r]));
+// Phase de test : réactions seulement sur les matchs de test (« test » dans un nom d'équipe).
+// Pour les ouvrir à tous les matchs, passer RX_FOR_ALL à true.
+const RX_FOR_ALL = false;
+const rxOn = (m) => RX_FOR_ALL || /(^|[^\p{L}])test([^\p{L}]|$)/iu.test(`${m.teamA?.name || ''} ${m.teamB?.name || ''}`);
+const rxIcon = (r) => (r.img ? `<img class="rx-img" src="${r.img}" alt="${r.l || ''}">` : r.e);
+// identifiant anonyme et aléatoire du téléphone, seulement pour limiter le nombre de réactions
+const device = (() => {
+  try { let d = localStorage.getItem('hmm.rxdev'); if (!d) { d = 'd' + M.uuid().replace(/-/g, ''); localStorage.setItem('hmm.rxdev', d); } return d; }
+  catch { return 'd' + M.uuid().replace(/-/g, ''); }
+})();
+const rxCount = (t, k) => ui.reacts.get(t)?.get(k) || 0;
+const rxTotal = (t) => [...(ui.reacts.get(t)?.values() || [])].reduce((a, b) => a + b, 0);
+function rxAdd(t, k, n = 1) {
+  if (!RX.has(k)) return;
+  if (!ui.reacts.has(t)) ui.reacts.set(t, new Map());
+  ui.reacts.get(t).set(k, rxCount(t, k) + n);
+}
+function rxSet(rows) {
+  ui.reacts = new Map();
+  for (const r of rows || []) rxAdd(r.t, r.k, r.n);
+}
+// Petit résumé pour un bouton : la réaction la plus utilisée et le total
+function rxSummary(t) {
+  const m = ui.reacts.get(t);
+  const total = rxTotal(t);
+  if (!total) return '👏';
+  const top = [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k]) => rxIcon(RX.get(k))).join('');
+  return `${top}<b>${total}</b>`;
+}
+// Animation : l'emoji monte et s'efface (hors de #app pour ne pas être effacé par le rendu)
+let floatsThisSecond = 0;
+setInterval(() => { floatsThisSecond = 0; }, 1000);
+function rxFloat(k, x, y) {
+  const r = RX.get(k);
+  if (!r || floatsThisSecond++ > 6) return;
+  const el = document.createElement('span');
+  el.className = 'rx-float';
+  el.innerHTML = rxIcon(r);
+  el.style.left = `${x}px`; el.style.top = `${y}px`;
+  el.style.setProperty('--dx', `${Math.round(Math.random() * 40 - 20)}px`);
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1400);
+}
+let lastSent = 0;
+let channelRef = null;
+async function rxSend(t, k, x, y) {
+  const now = Date.now();
+  if (now - lastSent < 1100) { rxFloat(k, x, y); return; } // trop rapide : on montre l'animation sans compter
+  lastSent = now;
+  rxAdd(t, k); rxFloat(k, x, y); render();
+  try {
+    const { data, error } = await sb.rpc('hmm_react', { p_token: token, p_target: t, p_kind: k, p_device: device });
+    if (error || data !== true) { rxAdd(t, k, -1); render(); return; }
+    channelRef?.send({ type: 'broadcast', event: 'react', payload: { t, k, d: device } });
+  } catch { rxAdd(t, k, -1); render(); }
+}
+// Choix de la réaction pour une équipe ou un but
+function rxPicker(t, anchor) {
+  rxClose();
+  const box = anchor.getBoundingClientRect();
+  const el = document.createElement('div');
+  el.id = 'rx-picker';
+  el.innerHTML = REACTIONS.map((r) => `<button data-k="${r.k}" aria-label="${r.l || r.k}">${rxIcon(r)}${rxCount(t, r.k) ? `<small>${rxCount(t, r.k)}</small>` : ''}</button>`).join('');
+  document.body.appendChild(el);
+  const w = el.offsetWidth;
+  el.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, box.left + box.width / 2 - w / 2))}px`;
+  el.style.top = `${Math.max(8, box.top + window.scrollY - el.offsetHeight - 8)}px`;
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-k]');
+    if (!b) return;
+    const r = b.getBoundingClientRect();
+    rxSend(t, b.dataset.k, r.left + r.width / 2, r.top + window.scrollY);
+    rxClose();
+  });
+}
+function rxClose() { document.getElementById('rx-picker')?.remove(); }
+document.addEventListener('click', (e) => { if (!e.target.closest('#rx-picker, [data-act="rx-pick"]')) rxClose(); });
+window.addEventListener('scroll', rxClose, { passive: true });
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -36,8 +127,12 @@ function apply(snapshot) {
 async function load() {
   if (!sb || token.length < 20) { ui.status = 'gone'; render(); return; }
   try {
-    const { data, error } = await sb.rpc('get_shared_match', { p_token: token });
+    const [{ data, error }, rx] = await Promise.all([
+      sb.rpc('get_shared_match', { p_token: token }),
+      sb.rpc('hmm_reactions_of', { p_token: token }).catch(() => ({})),
+    ]);
     if (error) throw error;
+    if (Array.isArray(rx?.data)) rxSet(rx.data);
     if (!data) { ui.snap = null; ui.status = 'gone'; }
     else apply(data);
   } catch (err) {
@@ -50,9 +145,18 @@ async function load() {
 function connect() {
   if (!sb || token.length < 20) return;
   const channel = sb.channel('share-' + token, { config: { presence: { key: M.uuid() } } });
+  channelRef = channel;
   channel
     .on('broadcast', { event: 'snap' }, ({ payload }) => { apply(payload); render(); })
     .on('broadcast', { event: 'stop' }, () => { ui.snap = null; ui.status = 'gone'; render(); })
+    .on('broadcast', { event: 'react' }, ({ payload }) => {
+      if (!payload || payload.d === device || !RX.has(payload.k)) return;
+      rxAdd(payload.t, payload.k);
+      const bar = document.querySelector('.sv-rbar');
+      const r = bar?.getBoundingClientRect();
+      if (r) rxFloat(payload.k, r.left + 30 + Math.random() * (r.width - 60), r.top + window.scrollY);
+      render();
+    })
     .subscribe((status) => {
       ui.connected = status === 'SUBSCRIBED';
       if (ui.connected) {
@@ -96,6 +200,7 @@ function render() {
   const colorOf = (teamId) => (teamId === m.teamA.id ? cA : cB);
   const score = M.currentScore(m);
   const finished = M.isMatchFinished(m);
+  const rxEnabled = rxOn(m);
   const notStarted = M.isNotStarted(m) && !m.events.length;
 
   // Match terminé : la page devient le rapport de fin de match (20/12/2026), numéros seulement
@@ -105,6 +210,7 @@ function render() {
       <div class="sv-report">
         <div class="sv-rp-title">Rapport de fin de match</div>
         ${Report.reportHtml(m, { hidePC: hidden.pc, hideCards: hidden.cards })}
+        ${rxReport(m, cA, cB)}
         <div class="row2">
           <button class="btn primary" data-act="rp-image">Partager l'image</button>
           <button class="btn outline" data-act="rp-copy">Copier le texte</button>
@@ -182,7 +288,9 @@ function render() {
     let content;
     if (e.type === 'goal') {
       const orig = e.origin === 'pc' ? ' (PC)' : e.origin === 'stroke' ? ' (stroke)' : '';
-      content = `<span class="sv-goal" style="background:${c}">${Report.ballIcon(e.origin)}${esc(num || '#?')} <span>· ${running.a}-${running.b}</span></span>`;
+      const rx = `<button class="rx-btn sm ${rxTotal('goal:' + e.id) ? '' : 'zero'}" data-act="rx-pick" data-t="goal:${esc(e.id)}" aria-label="Bravo pour ce but">${rxSummary('goal:' + e.id)}</button>`;
+      const pill = `<span class="sv-goal" style="background:${c}">${Report.ballIcon(e.origin)}${esc(num || '#?')} <span>· ${running.a}-${running.b}</span></span>`;
+      content = !rxEnabled ? pill : isA ? pill + rx : rx + pill;
       if (isA) running.a--; else running.b--;
     } else if (e.type.startsWith('card')) {
       content = isA ? `<span class="sv-ev">${esc(num || 'Carton')}${cardChip(e.type)}</span>` : `<span class="sv-ev">${cardChip(e.type)}${esc(num || 'Carton')}</span>`;
@@ -229,14 +337,18 @@ function render() {
     <header class="sv-head">
       <div class="sv-top"><span class="sv-pool">${esc(pool || 'Match de hockey')}</span>${status}</div>
       <div class="sv-teams">
-        <div class="sv-team">${logo(m.info?.logoA, m.teamA.name, cA)}<span>${esc(m.teamA.name)}</span></div>
+        <div class="sv-team">${logo(m.info?.logoA, m.teamA.name, cA)}<span>${esc(m.teamA.name)}</span>${rxEnabled ? `<button class="rx-btn" data-act="rx-pick" data-t="team:A" aria-label="Encourager ${esc(m.teamA.name)}">${rxSummary('team:A')}</button>` : ''}</div>
         <div class="sv-score num"><span style="color:${cA}">${score.a}</span><i>:</i><span style="color:${cB}">${score.b}</span></div>
-        <div class="sv-team">${logo(m.info?.logoB, m.teamB.name, cB)}<span>${esc(m.teamB.name)}</span></div>
+        <div class="sv-team">${logo(m.info?.logoB, m.teamB.name, cB)}<span>${esc(m.teamB.name)}</span>${rxEnabled ? `<button class="rx-btn" data-act="rx-pick" data-t="team:B" aria-label="Encourager ${esc(m.teamB.name)}">${rxSummary('team:B')}</button>` : ''}</div>
       </div>
       ${clockHtml}
       <div class="sv-tabs" style="grid-template-columns: repeat(${M.totalPeriods(m)}, minmax(0, 1fr))">${tabs}</div>
       <div class="sv-band"><span style="background:${cA}"></span><span style="background:${cB}"></span></div>
     </header>
+    ${rxEnabled ? `<div class="sv-rbar" role="group" aria-label="Réagir au match">
+      <span class="sv-rbar-l">Réagir</span>
+      ${REACTIONS.map((r) => `<button data-act="rx-match" data-k="${r.k}" aria-label="${r.l || r.k}">${rxIcon(r)}${rxCount('match', r.k) ? `<small>${rxCount('match', r.k)}</small>` : ''}</button>`).join('')}
+    </div>` : ''}
     <div class="sv-body">
       <div class="sv-main">
         ${pcHtml}
@@ -260,6 +372,26 @@ function render() {
   `);
 }
 
+// Encouragements dans le rapport de fin de match
+function rxReport(m, cA, cB) {
+  if (!rxOn(m)) return '';
+  const all = [...ui.reacts.values()].reduce((n, mm) => n + [...mm.values()].reduce((a, b) => a + b, 0), 0);
+  if (!all) return '';
+  const byKind = REACTIONS.map((r) => [r, [...ui.reacts.values()].reduce((n, mm) => n + (mm.get(r.k) || 0), 0)]).filter(([, n]) => n);
+  const line = (t) => REACTIONS.filter((r) => rxCount(t, r.k)).map((r) => `<span class="rx-c">${rxIcon(r)}<b>${rxCount(t, r.k)}</b></span>`).join('') || '<span class="hint">–</span>';
+  const goals = m.events.filter((e) => e.type === 'goal' && M.isValidEvent(e) && rxTotal('goal:' + e.id))
+    .sort((a, b) => rxTotal('goal:' + b.id) - rxTotal('goal:' + a.id)).slice(0, 3);
+  return `<div class="sv-card rx-report">
+    <div class="rx-rt">Encouragements des supporters <b>${all}</b></div>
+    <div class="rx-row">${byKind.map(([r, n]) => `<span class="rx-c big">${rxIcon(r)}<b>${n}</b></span>`).join('')}</div>
+    <div class="rx-teams">
+      <div><span class="rx-dot" style="background:${cA}"></span><span class="rx-tn">${esc(m.teamA.name)}</span><span class="rx-l">${line('team:A')}</span></div>
+      <div><span class="rx-dot" style="background:${cB}"></span><span class="rx-tn">${esc(m.teamB.name)}</span><span class="rx-l">${line('team:B')}</span></div>
+    </div>
+    ${goals.length ? `<div class="rx-sub">Buts les plus applaudis</div>${goals.map((e) => `<div class="rx-goal">${Report.ballIcon(e.origin)}<b>${esc(M.whoLabel(m, e) || '#?')}</b><span class="hint">${esc(M.teamName(m, e.teamId))}</span><span class="rx-l">${line('goal:' + e.id)}</span></div>`).join('')}` : ''}
+  </div>`;
+}
+
 // Boutons du rapport (page parents)
 function reportMatch() {
   const s = ui.snap;
@@ -277,6 +409,8 @@ function toast(msg) {
 app.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-act]');
   if (!b || !ui.snap) return;
+  if (b.dataset.act === 'rx-pick') { e.stopPropagation(); if (document.getElementById('rx-picker')) rxClose(); else rxPicker(b.dataset.t, b); return; }
+  if (b.dataset.act === 'rx-match') { const r = b.getBoundingClientRect(); rxSend('match', b.dataset.k, r.left + r.width / 2, r.top + window.scrollY); return; }
   const m = reportMatch();
   if (b.dataset.act === 'rp-copy') {
     try { await navigator.clipboard.writeText(M.reportText(m, { hidePC: m.hiddenStats.pc, hideCards: m.hiddenStats.cards })); toast('Rapport copié'); }
