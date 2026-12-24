@@ -129,7 +129,8 @@ async function load() {
   try {
     const [{ data, error }, rx] = await Promise.all([
       sb.rpc('get_shared_match', { p_token: token }),
-      sb.rpc('hmm_reactions_of', { p_token: token }).catch(() => ({})),
+      // la requête Supabase n'a pas de .catch : on l'enveloppe pour qu'une erreur des réactions ne bloque jamais le match
+      (async () => { try { return await sb.rpc('hmm_reactions_of', { p_token: token }); } catch { return {}; } })(),
     ]);
     if (error) throw error;
     if (Array.isArray(rx?.data)) rxSet(rx.data);
