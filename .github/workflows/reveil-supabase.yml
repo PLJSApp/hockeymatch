@@ -1,0 +1,26 @@
+# Réveil Supabase (25/12/2026)
+# Sur l'offre gratuite, Supabase met le projet en pause après 7 jours sans activité (trêves, été).
+# Tous les 3 jours, ce fichier lit la page « En direct » du club, comme le ferait un parent : aucune modification.
+# Il n'utilise que la clé publique déjà présente dans l'appli (config.js) : aucun secret.
+# Si l'appel échoue (projet en pause ou en panne), GitHub envoie un e-mail.
+# À placer sur GitHub dans : .github/workflows/reveil-supabase.yml
+
+name: Réveil Supabase
+
+on:
+  schedule:
+    - cron: '17 5 */3 * *'   # tous les 3 jours à 5 h 17 (heure UTC)
+  workflow_dispatch:          # bouton « Run workflow » pour le lancer à la main
+
+jobs:
+  reveil:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Lire la page En direct du club
+        run: |
+          curl --fail --silent --show-error --max-time 30 \
+            -X POST 'https://ejseygwjukzfkhmlqvkd.supabase.co/rest/v1/rpc/list_club_live' \
+            -H 'apikey: sb_publishable_e-m4nTc9z2uy5LSysDmg_Q_QgvRn1ep' \
+            -H 'Content-Type: application/json' \
+            -d '{}' > /dev/null
+          echo "Supabase répond : projet actif."
