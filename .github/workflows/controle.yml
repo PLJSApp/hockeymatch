@@ -1,0 +1,41 @@
+# Contrôle de l'appli en ligne (25/12/2026)
+# Après chaque envoi sur GitHub, attend que GitHub Pages ait publié la nouvelle version,
+# puis ouvre les pages dans un vrai navigateur (scripts/controle-en-ligne.mjs).
+# En cas de problème : croix rouge dans l'onglet Actions et e-mail de GitHub.
+# Aussi chaque lundi matin, et à la main avec « Run workflow ».
+# À placer sur GitHub dans : .github/workflows/controle.yml
+
+name: Contrôle en ligne
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['data/**', '.github/workflows/club-colors.yml']
+  schedule:
+    - cron: '43 6 * * 1'
+  workflow_dispatch:
+
+jobs:
+  controle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Installer le navigateur de test
+        run: |
+          npm install --no-save --silent playwright@1
+          npx playwright install --with-deps chromium
+      - name: Attendre la publication de cette version
+        run: |
+          attendu=$(grep -o "hmm-v[0-9]*" sw.js)
+          for i in $(seq 1 30); do
+            en_ligne=$(curl -s "https://pljsapp.github.io/hockeymatch/sw.js?t=$(date +%s)" | grep -o "hmm-v[0-9]*")
+            if [ "$en_ligne" = "$attendu" ]; then echo "En ligne : $en_ligne"; exit 0; fi
+            echo "En attente de $attendu (en ligne : $en_ligne)…"; sleep 20
+          done
+          echo "La version $attendu n'est toujours pas en ligne après 10 minutes."; exit 1
+      - name: Contrôler les pages
+        run: node scripts/controle-en-ligne.mjs
