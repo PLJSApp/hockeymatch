@@ -109,6 +109,141 @@ function rxFloat(k, x, y, mine = true) {
     }
   }
 }
+// MARK: - Animations des événements (25/12/2026)
+// Jouées seulement quand un but, un PC, un stroke ou un carton arrive en direct : jamais à l'ouverture de la page
+// ni dans le rapport. Phase de test : seulement sur les matchs de test (même réglage que les réactions).
+const fxQueue = [];
+let fxBusy = false;
+function fxDetect(before, after) {
+  if (!before || !after) return;
+  const mb = M.matchFromSnapshot(before), ma = M.matchFromSnapshot(after);
+  if (!rxOn(ma) || M.isMatchFinished(ma)) return;
+  const known = new Set(mb.events.map((e) => e.id));
+  const fresh = ma.events.filter((e) => !known.has(e.id) && M.isValidEvent(e)
+    && ['goal', 'penaltyCorner', 'stroke', 'cardGreen', 'cardYellow', 'cardRed'].includes(e.type)
+    && (!e.wallClock || Date.now() - e.wallClock < 90000)); // pas de rattrapage après une longue coupure
+  for (const e of fresh) fxQueue.push({ e, m: ma });
+  fxNext();
+}
+function fxNext() {
+  if (fxBusy || !fxQueue.length) return;
+  const item = fxQueue.shift();
+  fxBusy = true;
+  const done = () => { fxBusy = false; setTimeout(fxNext, 150); };
+  // Pour un but ou un stroke, l'arbitre choisit souvent le numéro juste après : on attend un instant
+  // et on relit la dernière version du match (numéro connu, ou but annulé entre-temps).
+  const wait = ['goal', 'stroke'].includes(item.e.type) ? 1400 : 0;
+  setTimeout(() => {
+    const m = ui.snap ? M.matchFromSnapshot(ui.snap) : item.m;
+    const e = m.events.find((x) => x.id === item.e.id) || item.e;
+    if (!M.isValidEvent(e) || M.isMatchFinished(m)) { done(); return; }
+    fxPlay(m, e, done);
+  }, wait);
+}
+function fxPlay(m, e, done) {
+  try {
+    if (e.type === 'goal') fxGoal(m, e, done);
+    else if (e.type === 'penaltyCorner') fxBanner(m, e, 'pc', done);
+    else if (e.type === 'stroke') fxBanner(m, e, 'stroke', done);
+    else fxCard(m, e, done);
+  } catch (err) { console.warn(err); done(); }
+}
+const fxReduce = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const fxColor = (m, e) => Colors.teamColor(m, e.teamId === m.teamA.id ? 'A' : 'B');
+function fxEl(cls, html, parent = document.body) {
+  const el = document.createElement('div');
+  el.className = cls; el.innerHTML = html;
+  parent.appendChild(el);
+  return el;
+}
+function fxGoal(m, e, done) {
+  const c = fxColor(m, e), side = e.teamId === m.teamA.id ? 'A' : 'B';
+  const who = M.whoLabel(m, e) || '#?';
+  const tag = e.origin === 'pc' ? '<b class="fx-tag pc">PC</b>' : e.origin === 'stroke' ? '<b class="fx-tag ps">PS</b>' : '';
+  const club = Colors.clubOf(M.teamName(m, e.teamId));
+  // le chiffre du score saute (état gardé dans ui pour survivre au rendu de chaque seconde)
+  ui.bump = { side, until: Date.now() + 1200 };
+  render();
+  if (fxReduce()) {
+    const b = fxEl('fx-banner goal', `<div class="fx-big">BUT</div><div class="fx-sub">${esc(who)} · ${esc(club)}</div>`);
+    b.style.setProperty('--c', c);
+    setTimeout(() => { b.remove(); done(); }, 1600);
+    return;
+  }
+  const wash = fxEl('fx-wash', '');
+  wash.style.setProperty('--c', c);
+  wash.animate([{ transform: 'translateX(-100%)', opacity: 0.9 }, { transform: 'translateX(100%)', opacity: 0.9 }], { duration: 900, easing: 'cubic-bezier(.5,0,.3,1)', fill: 'forwards' }).onfinish = () => wash.remove();
+  const b = fxEl('fx-banner goal', `<div class="fx-big"><span class="fx-ball">${Report.BALL}</span>BUT !${tag}</div><div class="fx-sub">${esc(who)} · ${esc(club)}</div>`);
+  b.style.setProperty('--c', c);
+  b.animate([
+    { transform: 'translate(-50%, -50%) scale(.3)', opacity: 0 },
+    { transform: 'translate(-50%, -50%) scale(1.12)', opacity: 1, offset: 0.12 },
+    { transform: 'translate(-50%, -50%) scale(1)', opacity: 1, offset: 0.2 },
+    { transform: 'translate(-50%, -50%) scale(1)', opacity: 1, offset: 0.82 },
+    { transform: 'translate(-50%, -60%) scale(.9)', opacity: 0 },
+  ], { duration: 2300, easing: 'ease-out', fill: 'forwards' }).onfinish = () => { b.remove(); done(); };
+  // confettis aux couleurs de l'équipe qui marque
+  const cols = [c, c, '#FFFFFF', c, '#FFD54A'];
+  for (let n = 0; n < 46; n++) {
+    const p = fxEl('fx-confetti', '');
+    const w = 6 + Math.random() * 6;
+    p.style.cssText = `left:${Math.random() * 100}vw;width:${w}px;height:${w * (1.4 + Math.random())}px;background:${cols[n % cols.length]}`;
+    const fall = window.innerHeight * (0.55 + Math.random() * 0.45), sway = Math.random() * 120 - 60, spin = Math.random() * 720 - 360;
+    p.animate([
+      { transform: `translate(0, -20px) rotate(0deg)`, opacity: 1 },
+      { transform: `translate(${sway}px, ${fall}px) rotate(${spin}deg)`, opacity: 0.9, offset: 0.85 },
+      { transform: `translate(${sway * 1.2}px, ${fall * 1.1}px) rotate(${spin * 1.2}deg)`, opacity: 0 },
+    ], { duration: 1700 + Math.random() * 900, delay: Math.random() * 250, easing: 'cubic-bezier(.25,.6,.4,1)', fill: 'forwards' }).onfinish = () => p.remove();
+  }
+  if (navigator.vibrate) try { navigator.vibrate([60, 40, 60]); } catch {}
+}
+function fxBanner(m, e, kind, done) {
+  const club = Colors.clubOf(M.teamName(m, e.teamId));
+  const who = kind === 'stroke' ? M.whoLabel(m, e) : '';
+  const reduce = fxReduce();
+  let dim = null;
+  if (kind === 'stroke' && !reduce) {
+    // effet « projecteur » : l'écran s'assombrit un instant autour de la bannière
+    dim = fxEl('fx-dim', '');
+    dim.animate([{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], { duration: 2200, fill: 'forwards' }).onfinish = () => dim.remove();
+  }
+  const b = fxEl(`fx-banner ${kind}`, `<div class="fx-big">${kind === 'pc' ? 'PENALTY CORNER' : 'STROKE'}</div><div class="fx-sub">${who ? esc(who) + ' · ' : ''}${esc(club)}</div>`);
+  if (reduce) { setTimeout(() => { b.remove(); done(); }, 1500); return; }
+  b.animate(kind === 'pc' ? [
+    { transform: 'translate(-50%, -260%)', opacity: 0 },
+    { transform: 'translate(-50%, -42%)', opacity: 1, offset: 0.16 },
+    { transform: 'translate(-50%, -54%)', offset: 0.24 },
+    { transform: 'translate(-50%, -50%)', opacity: 1, offset: 0.3 },
+    { transform: 'translate(-50%, -50%)', opacity: 1, offset: 0.82 },
+    { transform: 'translate(-50%, -50%) scale(.92)', opacity: 0 },
+  ] : [
+    { transform: 'translate(-50%, -50%) scale(1.6)', opacity: 0, filter: 'blur(6px)' },
+    { transform: 'translate(-50%, -50%) scale(1)', opacity: 1, filter: 'blur(0)', offset: 0.18 },
+    { transform: 'translate(-50%, -50%) scale(1.04)', offset: 0.5 },
+    { transform: 'translate(-50%, -50%) scale(1)', opacity: 1, offset: 0.82 },
+    { transform: 'translate(-50%, -50%) scale(.92)', opacity: 0 },
+  ], { duration: 2200, easing: 'ease-out', fill: 'forwards' }).onfinish = () => { b.remove(); done(); };
+}
+function fxCard(m, e, done) {
+  const col = Report.EV_COLORS[e.type];
+  const who = M.whoLabel(m, e) || '';
+  const isA = e.teamId === m.teamA.id;
+  const card = fxEl('fx-card', `<span>${esc(who)}</span>`);
+  card.style.background = col;
+  if (e.type === 'cardYellow') card.style.color = '#3B2F00';
+  const lbl = fxEl('fx-cardlbl', `${e.type === 'cardGreen' ? 'Carton vert' : e.type === 'cardYellow' ? 'Carton jaune' : 'Carton rouge'} · ${esc(Colors.clubOf(M.teamName(m, e.teamId)))}`);
+  if (fxReduce()) { setTimeout(() => { card.remove(); lbl.remove(); done(); }, 1500); return; }
+  const tx = (isA ? -1 : 1) * window.innerWidth * 0.32;
+  card.animate([
+    { transform: 'translate(-50%, 40vh) rotateY(180deg) rotate(-25deg) scale(.6)', opacity: 0 },
+    { transform: 'translate(-50%, -50%) rotateY(0deg) rotate(-6deg) scale(1.1)', opacity: 1, offset: 0.22 },
+    { transform: 'translate(-50%, -50%) rotateY(0deg) rotate(0deg) scale(1)', opacity: 1, offset: 0.3 },
+    { transform: 'translate(-50%, -50%) rotate(0deg) scale(1)', opacity: 1, offset: 0.7 },
+    { transform: `translate(calc(-50% + ${tx}px), -38vh) rotate(${isA ? -12 : 12}deg) scale(.35)`, opacity: 0 },
+  ], { duration: 2400, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'forwards' }).onfinish = () => { card.remove(); done(); };
+  lbl.animate([{ opacity: 0 }, { opacity: 0, offset: 0.2 }, { opacity: 1, offset: 0.3 }, { opacity: 1, offset: 0.66 }, { opacity: 0, offset: 0.76 }, { opacity: 0 }], { duration: 2400, fill: 'forwards' }).onfinish = () => lbl.remove();
+}
+
 let lastSent = 0;
 let channelRef = null;
 async function rxSend(t, k, x, y) {
@@ -158,7 +293,9 @@ const sb = window.supabase?.createClient
 function apply(snapshot) {
   if (!snapshot) return;
   if (ui.snap && (snapshot.sentAt || 0) < (ui.snap.sentAt || 0)) return; // version plus ancienne
+  const before = ui.snap;
   ui.snap = snapshot;
+  try { fxDetect(before, snapshot); } catch (e) { console.warn(e); }
   ui.status = 'ok';
 }
 
@@ -295,7 +432,7 @@ function render() {
   if (s.showPC && s.pcEnd && s.pcEnd > now) {
     const lastPC = M.sortedEventsNewestFirst(m).find((e) => e.type === 'penaltyCorner');
     const team = lastPC ? Colors.clubOf(M.teamName(m, lastPC.teamId)) : '';
-    pcHtml = `<div class="sv-center"><span class="sv-pill"><span class="dot" style="background:#F97316"></span>Penalty corner en cours${team ? ' · ' + esc(team) : ''}</span></div>`;
+    pcHtml = `<div class="sv-center"><span class="sv-pill ${rxOn(m) ? 'pc-live' : ''}"><span class="dot" style="background:#F97316"></span>Penalty corner en cours${team ? ' · ' + esc(team) : ''}</span></div>`;
   }
 
   // Gardien sorti : bandeau tant que l'équipe joue sans gardien
@@ -380,13 +517,15 @@ function render() {
 
   const when = m.info?.date ? `${m.info.date.split('-').reverse().slice(0, 2).join('/')}${m.info.time ? ' ' + m.info.time : ''}` : '';
   const foot = [when, m.info?.venue].filter(Boolean).join(' · ');
+  const bumping = ui.bump && ui.bump.until > Date.now();
+  const bumpA = bumping && ui.bump.side === 'A', bumpB = bumping && ui.bump.side === 'B';
 
   patch(app, `${backLink}
     <header class="sv-head">
       <div class="sv-top"><span class="sv-pool">${esc(pool || 'Match de hockey')}</span>${status}</div>
       <div class="sv-teams">
         <div class="sv-team ${rxEnabled ? 'rx-tap' : ''}" ${rxEnabled ? `data-act="rx-pick" data-t="team:A" role="button" aria-label="Encourager ${esc(m.teamA.name)}"` : ''}>${logo(m.info?.logoA, m.teamA.name, cA)}<span>${esc(m.teamA.name)}</span>${rxEnabled && rxTotal('team:A') ? `<span class="rx-btn">${rxSummary('team:A')}</span>` : ''}</div>
-        <div class="sv-score num"><span style="color:${cA}">${score.a}</span><i>:</i><span style="color:${cB}">${score.b}</span></div>
+        <div class="sv-score num"><span class="${bumpA ? 'bump' : ''}" style="color:${cA}">${score.a}</span><i>:</i><span class="${bumpB ? 'bump' : ''}" style="color:${cB}">${score.b}</span></div>
         <div class="sv-team ${rxEnabled ? 'rx-tap' : ''}" ${rxEnabled ? `data-act="rx-pick" data-t="team:B" role="button" aria-label="Encourager ${esc(m.teamB.name)}"` : ''}>${logo(m.info?.logoB, m.teamB.name, cB)}<span>${esc(m.teamB.name)}</span>${rxEnabled && rxTotal('team:B') ? `<span class="rx-btn">${rxSummary('team:B')}</span>` : ''}</div>
       </div>
       ${clockHtml}
