@@ -81,6 +81,7 @@ async function rxSend(t, k, x, y) {
   const now = Date.now();
   if (now - lastSent < 1100) { rxFloat(k, x, y); return; } // trop rapide : on montre l'animation sans compter
   lastSent = now;
+  rxHintDone();
   rxAdd(t, k); rxFloat(k, x, y); render();
   try {
     const { data, error } = await sb.rpc('hmm_react', { p_token: token, p_target: t, p_kind: k, p_device: device });
@@ -107,6 +108,9 @@ function rxPicker(t, anchor) {
     rxClose();
   });
 }
+// Petite astuce affichée jusqu'à la première réaction (ou jusqu'à ce qu'on la ferme)
+function rxHint() { try { return !localStorage.getItem('hmm.rxhint'); } catch { return false; } }
+function rxHintDone() { try { localStorage.setItem('hmm.rxhint', '1'); } catch {} }
 function rxClose() { document.getElementById('rx-picker')?.remove(); }
 document.addEventListener('click', (e) => { if (!e.target.closest('#rx-picker, [data-act="rx-pick"]')) rxClose(); });
 window.addEventListener('scroll', rxClose, { passive: true });
@@ -246,7 +250,10 @@ function render() {
   const tabs = M.scorePerPeriod(m).map((p, i) => {
     const cur = i === m.clockPeriodIndex && !finished && !notStarted;
     const future = i > m.clockPeriodIndex || notStarted;
-    return `<span class="${cur ? 'cur' : ''} ${future ? 'fut' : ''}"><b>${p.label}</b>${future ? '' : ` ${p.a}-${p.b}`}</span>`;
+    // un tap sur un quart-temps déjà joué fait défiler la ligne du temps jusqu'à lui
+    return future
+      ? `<span class="fut"><b>${p.label}</b></span>`
+      : `<span class="${cur ? 'cur' : ''}" data-act="q-jump" data-q="${i}" role="button" aria-label="Aller à ${p.label}"><b>${p.label}</b> ${p.a}-${p.b}</span>`;
   }).join('');
 
   // PC en cours
@@ -275,23 +282,23 @@ function render() {
 
   // Ligne de temps : par période, la plus récente en haut ; chaque équipe de son côté
   const events = M.sortedEventsNewestFirst(m);
-  let lastPeriod = -1;
   let running = { a: score.a, b: score.b };
-  const rows = events.map((e) => {
+  // chaque quart-temps commencé a son repère (même sans événement), pour pouvoir y sauter depuis les onglets
+  const lastP = notStarted ? -1 : Math.max(m.clockPeriodIndex, ...events.map((e) => e.periodIndex));
+  const sep = (p) => `<div class="sv-sep" id="sv-q-${p}"><span>${M.periodLabelFromIndex(m, p)}</span></div>`;
+  const rowOf = (e) => {
     let html = '';
-    if (e.periodIndex !== lastPeriod) {
-      lastPeriod = e.periodIndex;
-      html += `<div class="sv-sep"><span>${M.periodLabelFromIndex(m, e.periodIndex)}</span></div>`;
-    }
     const isA = e.teamId === m.teamA.id;
     const c = colorOf(e.teamId);
     const num = M.whoLabel(m, e);
     let content;
     if (e.type === 'goal') {
       const orig = e.origin === 'pc' ? ' (PC)' : e.origin === 'stroke' ? ' (stroke)' : '';
-      const rx = `<button class="rx-btn sm ${rxTotal('goal:' + e.id) ? '' : 'zero'}" data-act="rx-pick" data-t="goal:${esc(e.id)}" aria-label="Bravo pour ce but">${rxSummary('goal:' + e.id)}</button>`;
-      const pill = `<span class="sv-goal" style="background:${c}">${Report.ballIcon(e.origin)}${esc(num || '#?')} <span>· ${running.a}-${running.b}</span></span>`;
-      content = !rxEnabled ? pill : isA ? pill + rx : rx + pill;
+      // pas d'icône tant que personne n'a réagi : on touche le but lui-même pour l'applaudir
+      const rx = rxTotal('goal:' + e.id) ? `<button class="rx-btn sm" data-act="rx-pick" data-t="goal:${esc(e.id)}" aria-label="Bravo pour ce but">${rxSummary('goal:' + e.id)}</button>` : '';
+      const pill = `<span class="sv-goal ${rxEnabled ? 'rx-tap' : ''}" ${rxEnabled ? `data-act="rx-pick" data-t="goal:${esc(e.id)}" role="button" aria-label="Applaudir ce but"` : ''} style="background:${c}">${Report.ballIcon(e.origin)}${esc(num || '#?')} <span>· ${running.a}-${running.b}</span></span>`;
+      // compteur du côté extérieur, loin de la ligne du temps
+      content = !rxEnabled ? pill : isA ? rx + pill : pill + rx;
       if (isA) running.a--; else running.b--;
     } else if (e.type.startsWith('card')) {
       content = isA ? `<span class="sv-ev">${esc(num || 'Carton')}${cardChip(e.type)}</span>` : `<span class="sv-ev">${cardChip(e.type)}${esc(num || 'Carton')}</span>`;
@@ -306,7 +313,12 @@ function render() {
       ? `<div class="sv-row"><span class="l">${content}</span>${time}<span></span></div>`
       : `<div class="sv-row"><span></span>${time}<span class="r">${content}</span></div>`;
     return html;
-  }).join('');
+  };
+  let rows = '';
+  for (let p = lastP; p >= 0; p--) {
+    const evs = events.filter((e) => e.periodIndex === p);
+    rows += sep(p) + (evs.length ? evs.map(rowOf).join('') : '<div class="sv-none">Aucun événement</div>');
+  }
 
   // Statistiques
   let stats = '';
@@ -338,14 +350,15 @@ function render() {
     <header class="sv-head">
       <div class="sv-top"><span class="sv-pool">${esc(pool || 'Match de hockey')}</span>${status}</div>
       <div class="sv-teams">
-        <div class="sv-team">${logo(m.info?.logoA, m.teamA.name, cA)}<span>${esc(m.teamA.name)}</span>${rxEnabled ? `<button class="rx-btn" data-act="rx-pick" data-t="team:A" aria-label="Encourager ${esc(m.teamA.name)}">${rxSummary('team:A')}</button>` : ''}</div>
+        <div class="sv-team ${rxEnabled ? 'rx-tap' : ''}" ${rxEnabled ? `data-act="rx-pick" data-t="team:A" role="button" aria-label="Encourager ${esc(m.teamA.name)}"` : ''}>${logo(m.info?.logoA, m.teamA.name, cA)}<span>${esc(m.teamA.name)}</span>${rxEnabled && rxTotal('team:A') ? `<span class="rx-btn">${rxSummary('team:A')}</span>` : ''}</div>
         <div class="sv-score num"><span style="color:${cA}">${score.a}</span><i>:</i><span style="color:${cB}">${score.b}</span></div>
-        <div class="sv-team">${logo(m.info?.logoB, m.teamB.name, cB)}<span>${esc(m.teamB.name)}</span>${rxEnabled ? `<button class="rx-btn" data-act="rx-pick" data-t="team:B" aria-label="Encourager ${esc(m.teamB.name)}">${rxSummary('team:B')}</button>` : ''}</div>
+        <div class="sv-team ${rxEnabled ? 'rx-tap' : ''}" ${rxEnabled ? `data-act="rx-pick" data-t="team:B" role="button" aria-label="Encourager ${esc(m.teamB.name)}"` : ''}>${logo(m.info?.logoB, m.teamB.name, cB)}<span>${esc(m.teamB.name)}</span>${rxEnabled && rxTotal('team:B') ? `<span class="rx-btn">${rxSummary('team:B')}</span>` : ''}</div>
       </div>
       ${clockHtml}
       <div class="sv-tabs" style="grid-template-columns: repeat(${M.totalPeriods(m)}, minmax(0, 1fr))">${tabs}</div>
       <div class="sv-band"><span style="background:${cA}"></span><span style="background:${cB}"></span></div>
     </header>
+    ${rxEnabled && rxHint() ? '<div class="rx-hint" data-act="rx-hint-close">Astuce : touchez une équipe ou un but pour l\'applaudir <b>✕</b></div>' : ''}
     ${rxEnabled ? `<div class="sv-rbar" role="group" aria-label="Réagir au match">
       <span class="sv-rbar-l">Réagir</span>
       ${REACTIONS.map((r) => `<button data-act="rx-match" data-k="${r.k}" aria-label="${r.l || r.k}">${rxIcon(r)}${rxCount('match', r.k) ? `<small>${rxCount('match', r.k)}</small>` : ''}</button>`).join('')}
@@ -411,6 +424,15 @@ app.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-act]');
   if (!b || !ui.snap) return;
   if (b.dataset.act === 'rx-pick') { e.stopPropagation(); if (document.getElementById('rx-picker')) rxClose(); else rxPicker(b.dataset.t, b); return; }
+  if (b.dataset.act === 'q-jump') {
+    const el = document.getElementById('sv-q-' + b.dataset.q);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+    }
+    return;
+  }
+  if (b.dataset.act === 'rx-hint-close') { rxHintDone(); render(); return; }
   if (b.dataset.act === 'rx-match') { const r = b.getBoundingClientRect(); rxSend('match', b.dataset.k, r.left + r.width / 2, r.top + window.scrollY); return; }
   const m = reportMatch();
   if (b.dataset.act === 'rp-copy') {
