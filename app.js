@@ -1525,7 +1525,7 @@ async function readNamesFile(f) {
 
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 63;
+const APP_VERSION = 64;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }

@@ -34,7 +34,7 @@ const REACTIONS = [
 const RX = new Map(REACTIONS.map((r) => [r.k, r]));
 // Phase de test : réactions seulement sur les matchs de test (« test » dans un nom d'équipe).
 // Pour les ouvrir à tous les matchs, passer RX_FOR_ALL à true.
-const RX_FOR_ALL = false;
+const RX_FOR_ALL = true; // ouvert à tous les matchs le 25/12/2026 (v64)
 const rxOn = (m) => RX_FOR_ALL || /(^|[^\p{L}])test([^\p{L}]|$)/iu.test(`${m.teamA?.name || ''} ${m.teamB?.name || ''}`);
 const rxIcon = (r) => (r.img ? `<img class="rx-img" src="${r.img}" alt="${r.l || ''}">` : r.e);
 // identifiant anonyme et aléatoire du téléphone, seulement pour limiter le nombre de réactions
