@@ -64,18 +64,50 @@ function rxSummary(t) {
 // Animation : l'emoji monte et s'efface (hors de #app pour ne pas être effacé par le rendu)
 let floatsThisSecond = 0;
 setInterval(() => { floatsThisSecond = 0; }, 1000);
-function rxFloat(k, x, y) {
+// Animation façon « live » : l'emoji jaillit avec un petit rebond, une gerbe de mini-emojis éclate autour,
+// puis il monte en ondulant doucement (léger balancement) et s'efface. mine = réaction envoyée par ce téléphone.
+function rxFloat(k, x, y, mine = true) {
   const r = RX.get(k);
   if (!r || floatsThisSecond++ > 6) return;
-  const el = document.createElement('span');
-  el.className = 'rx-float';
-  el.innerHTML = rxIcon(r);
-  el.style.left = `${x}px`; el.style.top = `${y}px`;
-  el.style.setProperty('--dx', `${Math.round(Math.random() * 60 - 30)}px`);
-  // monte sur environ la moitié de l'écran, sans sortir par le haut
-  el.style.setProperty('--rise', `${Math.round(Math.min(window.innerHeight * 0.5, Math.max(140, y - window.scrollY - 40)))}px`);
-  document.body.appendChild(el);
-  setTimeout(() => el.remove(), 2700);
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const make = (cls, size) => {
+    const el = document.createElement('span');
+    el.className = cls;
+    el.innerHTML = rxIcon(r);
+    el.style.left = `${x}px`; el.style.top = `${y}px`; el.style.fontSize = `${size}px`;
+    document.body.appendChild(el);
+    return el;
+  };
+  const el = make('rx-float', mine ? 44 : 36);
+  if (!el.animate) { setTimeout(() => el.remove(), 2000); return; }
+  const rise = Math.round(Math.min(window.innerHeight * 0.55, Math.max(160, y - window.scrollY - 30)));
+  const amp = 14 + Math.random() * 14, phase = Math.random() * Math.PI * 2, drift = Math.random() * 50 - 25;
+  const frames = [];
+  const N = 12;
+  for (let n = 0; n <= N; n++) {
+    const t = n / N;
+    const pop = t < 0.08 ? 0.4 + (t / 0.08) * 1.1 : t < 0.16 ? 1.5 - ((t - 0.08) / 0.08) * 0.5 : 1 - t * 0.25;
+    const dx = Math.sin(phase + t * Math.PI * 2.2) * amp * Math.min(1, t * 4) + drift * t;
+    const rot = Math.sin(phase + t * Math.PI * 2.2 + 0.6) * 12;
+    frames.push({
+      offset: t,
+      transform: `translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% - ${(rise * (1 - Math.pow(1 - t, 1.6))).toFixed(1)}px)) rotate(${rot.toFixed(1)}deg) scale(${pop.toFixed(2)})`,
+      opacity: t < 0.06 ? t / 0.06 : t > 0.72 ? Math.max(0, (1 - t) / 0.28) : 1,
+    });
+  }
+  el.animate(frames, { duration: reduce ? 1200 : 2800, easing: 'linear', fill: 'forwards' }).onfinish = () => el.remove();
+  // petite gerbe autour du point de départ (seulement pour sa propre réaction)
+  if (mine && !reduce) {
+    for (let n = 0; n < 6; n++) {
+      const p = make('rx-spark', 15);
+      const a = (n / 6) * Math.PI * 2 + Math.random() * 0.5, d = 38 + Math.random() * 26;
+      p.animate([
+        { transform: 'translate(-50%, -50%) scale(.3)', opacity: 0 },
+        { transform: `translate(calc(-50% + ${Math.cos(a) * d * 0.6}px), calc(-50% + ${Math.sin(a) * d * 0.6}px)) scale(1)`, opacity: 1, offset: 0.35 },
+        { transform: `translate(calc(-50% + ${Math.cos(a) * d}px), calc(-50% + ${Math.sin(a) * d}px)) scale(.6)`, opacity: 0 },
+      ], { duration: 700, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'forwards' }).onfinish = () => p.remove();
+    }
+  }
 }
 let lastSent = 0;
 let channelRef = null;
@@ -161,7 +193,7 @@ function connect() {
       rxAdd(payload.t, payload.k);
       const bar = document.querySelector('.sv-rbar');
       const r = bar?.getBoundingClientRect();
-      if (r) rxFloat(payload.k, r.left + 30 + Math.random() * (r.width - 60), r.top + window.scrollY);
+      if (r) rxFloat(payload.k, r.left + 30 + Math.random() * (r.width - 60), r.top + window.scrollY, false);
       render();
     })
     .subscribe((status) => {

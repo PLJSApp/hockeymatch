@@ -1024,3 +1024,6 @@ body.suivi:has(.sv-rbar) { padding-bottom: 84px; }
   100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% - var(--rise, 260px))) scale(1); }
 }
 @media (prefers-reduced-motion: reduce) { .rx-float { animation-duration: 1.2s; } }
+/* 25/12 : animation des réactions pilotée en JavaScript (rebond, gerbe, ondulation) */
+.rx-float { animation: none; transform: translate(-50%, -50%); filter: drop-shadow(0 3px 6px rgba(11,31,58,.25)); will-change: transform, opacity; }
+.rx-spark { position: absolute; z-index: 69; pointer-events: none; transform: translate(-50%, -50%); will-change: transform, opacity; }
