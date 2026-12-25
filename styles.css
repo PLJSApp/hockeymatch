@@ -1006,3 +1006,21 @@ body.suivi:has(.sv-rbar) { padding-bottom: 84px; }
 .sv-sep.flash span { animation: sv-flash 1.4s ease-out; }
 @keyframes sv-flash { 0%, 30% { background: #0B1F3A; color: #fff; } 100% { background: #F4F5F7; color: var(--text-2); } }
 .sv-none { text-align: center; font-size: 12px; color: #9AA1AD; padding: 4px 0 10px; }
+.rx-btn.rx-count, .sv-team > .rx-btn { cursor: default; pointer-events: none; }
+/* 25/12 : clignotement du quart-temps plus long (il démarre après le défilement), réactions plus visibles */
+.sv-sep.flash span { animation: sv-flash2 2.6s ease-in-out .45s both; }
+@keyframes sv-flash2 {
+  0% { background: #F4F5F7; color: var(--text-2); transform: scale(1); }
+  12%, 38% { background: #0B1F3A; color: #fff; transform: scale(1.18); }
+  50% { background: #F4F5F7; color: var(--text-2); transform: scale(1); }
+  62%, 82% { background: #0B1F3A; color: #fff; transform: scale(1.18); }
+  100% { background: #F4F5F7; color: var(--text-2); transform: scale(1); }
+}
+.rx-float { font-size: 38px; animation: rx-up2 2.6s cubic-bezier(.2,.7,.3,1) forwards; }
+@keyframes rx-up2 {
+  0% { opacity: 0; transform: translate(-50%, -30%) scale(.6); }
+  10% { opacity: 1; transform: translate(-50%, -70%) scale(1.25); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% - var(--rise, 260px))) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) { .rx-float { animation-duration: 1.2s; } }

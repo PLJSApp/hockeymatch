@@ -71,9 +71,11 @@ function rxFloat(k, x, y) {
   el.className = 'rx-float';
   el.innerHTML = rxIcon(r);
   el.style.left = `${x}px`; el.style.top = `${y}px`;
-  el.style.setProperty('--dx', `${Math.round(Math.random() * 40 - 20)}px`);
+  el.style.setProperty('--dx', `${Math.round(Math.random() * 60 - 30)}px`);
+  // monte sur environ la moitié de l'écran, sans sortir par le haut
+  el.style.setProperty('--rise', `${Math.round(Math.min(window.innerHeight * 0.5, Math.max(140, y - window.scrollY - 40)))}px`);
   document.body.appendChild(el);
-  setTimeout(() => el.remove(), 1400);
+  setTimeout(() => el.remove(), 2700);
 }
 let lastSent = 0;
 let channelRef = null;
@@ -285,7 +287,8 @@ function render() {
   let running = { a: score.a, b: score.b };
   // chaque quart-temps commencé a son repère (même sans événement), pour pouvoir y sauter depuis les onglets
   const lastP = notStarted ? -1 : Math.max(m.clockPeriodIndex, ...events.map((e) => e.periodIndex));
-  const sep = (p) => `<div class="sv-sep" id="sv-q-${p}"><span>${M.periodLabelFromIndex(m, p)}</span></div>`;
+  const flashing = ui.flashQ && ui.flashQ.until > Date.now() ? ui.flashQ.q : -1;
+  const sep = (p) => `<div class="sv-sep ${p === flashing ? 'flash' : ''}" id="sv-q-${p}"><span>${M.periodLabelFromIndex(m, p)}</span></div>`;
   const rowOf = (e) => {
     let html = '';
     const isA = e.teamId === m.teamA.id;
@@ -295,7 +298,7 @@ function render() {
     if (e.type === 'goal') {
       const orig = e.origin === 'pc' ? ' (PC)' : e.origin === 'stroke' ? ' (stroke)' : '';
       // pas d'icône tant que personne n'a réagi : on touche le but lui-même pour l'applaudir
-      const rx = rxTotal('goal:' + e.id) ? `<button class="rx-btn sm" data-act="rx-pick" data-t="goal:${esc(e.id)}" aria-label="Bravo pour ce but">${rxSummary('goal:' + e.id)}</button>` : '';
+      const rx = rxTotal('goal:' + e.id) ? `<span class="rx-btn sm rx-count">${rxSummary('goal:' + e.id)}</span>` : '';
       const pill = `<span class="sv-goal ${rxEnabled ? 'rx-tap' : ''}" ${rxEnabled ? `data-act="rx-pick" data-t="goal:${esc(e.id)}" role="button" aria-label="Applaudir ce but"` : ''} style="background:${c}">${Report.ballIcon(e.origin)}${esc(num || '#?')} <span>· ${running.a}-${running.b}</span></span>`;
       // compteur du côté extérieur, loin de la ligne du temps
       content = !rxEnabled ? pill : isA ? rx + pill : pill + rx;
@@ -428,6 +431,8 @@ app.addEventListener('click', async (e) => {
     const el = document.getElementById('sv-q-' + b.dataset.q);
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      // l'état est gardé dans ui : le rendu de chaque seconde (patch) l'effacerait sinon
+      ui.flashQ = { q: Number(b.dataset.q), until: Date.now() + 3200 };
       el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
     }
     return;
