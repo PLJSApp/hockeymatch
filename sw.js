@@ -5,7 +5,7 @@
 // Pense à changer CACHE à chaque mise en ligne d'une nouvelle version,
 // et APP_VERSION dans app.js avec le même numéro (il s'affiche en bas de l'écran Compte).
 
-const CACHE = 'hmm-v64';
+const CACHE = 'hmm-v65';
 const ASSETS = [
   './',
   './index.html',
@@ -65,7 +65,8 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      // 25/12/2026 : seulement nos anciens caches (« hmm-v… ») : l'appli de test, sur le même site, a les siens (« hmmt-v… »)
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && /^hmm-v\d+$/.test(k)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
