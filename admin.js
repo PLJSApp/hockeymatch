@@ -66,6 +66,24 @@ function applyFixes(m, fixes, rename) {
   return c;
 }
 
+/// Résumé comparable d'une version, par nom d'équipe (un arbitre peut avoir inversé domicile et visiteurs)
+const DIFF_FIELDS = ['score', 'scorers', 'cards', 'pc', 'strokes'];
+export function versionSummary(x) {
+  const m = x.m, ev = valid(m);
+  const name = (e) => (e.teamId === m.teamB.id ? m.teamB.name : m.teamA.name);
+  const teams = [m.teamA.name, m.teamB.name].sort();
+  const per = (filter, label) => Object.fromEntries(teams.map((t) => [t, ev.filter((e) => filter(e) && name(e) === t).map(label).sort()]));
+  const count = (type) => teams.map((t) => ev.filter((e) => e.type === type && name(e) === t).length);
+  return {
+    teams,
+    score: count('goal'),
+    scorers: per((e) => e.type === 'goal', (e) => num(m, e)),
+    cards: per((e) => e.type.startsWith('card'), (e) => `${e.type}:${e.staff || num(m, e)}`),
+    pc: count('penaltyCorner'),
+    strokes: count('stroke'),
+  };
+}
+
 /// Lignes de hmm_admin_matches + corrections → matchs utilisables, sans tests ni doublons.
 /// Les matchs exclus restent dans la liste (excluded: true) pour pouvoir annuler l'exclusion, mais ne comptent pas.
 export function prepare(rows, fixes = []) {
@@ -74,7 +92,7 @@ export function prepare(rows, fixes = []) {
   for (const f of fixes) if (f.match_id) { if (!byMatch.has(f.match_id)) byMatch.set(f.match_id, []); byMatch.get(f.match_id).push(f); }
   const added = fixes.filter((f) => f.kind === 'match_add' && f.data?.match)
     .map((f) => ({ id: f.match_id, email: f.data.match.arbitre || 'Ajouté par l\u2019admin', data: f.data.match, added: true }));
-  const best = new Map(), excluded = [];
+  const best = new Map(), excluded = [], groups = new Map();
   for (const r of [...(rows || []), ...added]) {
     if (!r.data?.teamA || !r.data?.teamB || !Array.isArray(r.data.events)) continue;
     if (isTest(r.data.teamA.name) || isTest(r.data.teamB.name)) continue;
@@ -85,10 +103,21 @@ export function prepare(rows, fixes = []) {
       excluded: fx.some((f) => f.kind === 'exclude') };
     if (x.excluded) { excluded.push(x); continue; }
     const key = `${day}|${[m.teamA.name, m.teamB.name].sort().join('|')}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(x);
     const cur = best.get(key);
     // un match ajouté ou corrigé par l'admin l'emporte sur un doublon ; sinon la version la plus complète
     const score = (y) => (y.added || y.fixes.length ? 1e6 : 0) + y.m.events.length;
     if (!cur || score(x) > score(cur)) best.set(key, x);
+  }
+  // Doublons qui ne disent pas la même chose (score, buteurs, cartons, PC, strokes) : à vérifier par l'admin
+  for (const [key, list] of groups) {
+    const x = best.get(key);
+    if (list.length < 2) continue;
+    x.versions = [x, ...list.filter((y) => y !== x)];
+    const sums = x.versions.map(versionSummary);
+    x.diff = DIFF_FIELDS.filter((f) => new Set(sums.map((v) => JSON.stringify(v[f]))).size > 1);
+    x.conflict = x.diff.length > 0;
   }
   return [...best.values(), ...excluded].sort((a, b) => b.day.localeCompare(a.day));
 }

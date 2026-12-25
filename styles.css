@@ -1048,3 +1048,21 @@ body.suivi:has(.sv-rbar) { padding-bottom: 84px; }
 .sv-pill.pc-live { animation: pc-pulse 1.4s ease-in-out infinite; }
 @keyframes pc-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(249,115,22,.45); } 50% { box-shadow: 0 0 0 8px rgba(249,115,22,0); } }
 @media (prefers-reduced-motion: reduce) { .sv-pill.pc-live, .sv-score span.bump { animation: none; } }
+/* Doublons qui ne disent pas la même chose (25/12/2026) */
+.adm-pill.conf { background: #FDE7D3; color: #B45309; }
+.adm-alert { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; width: 100%; text-align: left; border: 0; cursor: pointer; background: var(--orange-bg); color: var(--orange-text); border-radius: 14px; padding: 11px 14px; font: inherit; }
+.adm-alert b { font-size: 15px; } .adm-alert span { font-size: 12.5px; flex: 1; } .adm-alert .chev { flex: none; font-size: 22px; }
+.adm-vers { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(165px, 1fr); gap: 8px; overflow-x: auto; }
+.adm-vcard { background: var(--card); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 6px; border: 2px solid transparent; }
+.adm-vcard.used { border-color: var(--green-soft); }
+.adm-vh { display: flex; align-items: center; gap: 6px; font-size: 13px; min-width: 0; }
+.adm-vh b { flex: 1; min-width: 0; }
+.adm-vrow { display: grid; grid-template-columns: 56px 1fr; gap: 6px; align-items: start; font-size: 13px; padding: 5px 6px; border-radius: 8px; }
+.adm-vrow > span { font-size: 11px; font-weight: 700; color: var(--text-3); text-transform: uppercase; letter-spacing: .03em; padding-top: 2px; }
+.adm-vrow.diff { background: #FFF1E3; }
+.adm-vrow.diff > span { color: #B45309; }
+.adm-vrow strong { font-family: 'Oswald', 'Arial Narrow', sans-serif; font-size: 22px; }
+.adm-vt { line-height: 1.5; } .adm-vt small { display: block; font-size: 10.5px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-vchip { display: inline-flex; align-items: center; gap: 3px; margin-right: 6px; font-weight: 600; }
+.adm-vchip i { width: 8px; height: 11px; border-radius: 2px; display: inline-block; }
+.adm-vcard .btn { height: 40px; font-size: 14px; margin-top: 2px; }

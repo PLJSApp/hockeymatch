@@ -1137,6 +1137,7 @@ function adminMatchView() {
       ${tags ? `<div class="adm-mtags">${tags}</div>` : ''}
     </div>
     <div class="adm-note">Les corrections ne comptent que dans ces statistiques : le match et le rapport de l'arbitre ne changent pas.</div>
+    ${x.conflict ? adminVersions(x) : ''}
 
     <div class="adm-h">Buts, PC et cartons <button class="linkbtn" data-action="admin-ev-add">+ Ajouter</button></div>
     ${A.form ? adminEventForm(x) : ''}
@@ -1161,6 +1162,33 @@ function adminMatchView() {
     <div class="adm-list">${x.fixes.map((f) => `<div class="adm-row"><div class="adm-main"><div class="adm-l1"><span>${esc(adminDescribe(f, x))}</span></div>
       <div class="adm-l2"><span>${new Date(f.created_at).toLocaleDateString('fr-BE')}</span></div></div>
       <button class="linkbtn" data-action="admin-undo" data-id="${esc(f.id)}">Annuler</button></div>`).join('')}</div>` : ''}`;
+}
+
+// Doublons qui ne disent pas la même chose : les versions côte à côte, pour garder la bonne
+function adminVersions(x) {
+  const names = [x.m.teamA.name, x.m.teamB.name];
+  const LBL = { score: 'le score', scorers: 'les buteurs', cards: 'les cartons', pc: 'les PC', strokes: 'les strokes' };
+  const byName = (sum, f) => names.map((n) => (Array.isArray(sum[f]) ? sum[f][sum.teams.indexOf(n)] : sum[f][n]));
+  const chip = (c) => { const [t, who] = c.split(':'); return `<span class="adm-vchip"><i style="background:${Report.EV_COLORS[t]}"></i>${esc(who)}</span>`; };
+  const card = (v) => {
+    const sum = Admin.versionSummary(v);
+    const row = (f, label, html) => `<div class="adm-vrow ${x.diff.includes(f) ? 'diff' : ''}"><span>${label}</span><div>${html}</div></div>`;
+    const sc = byName(sum, 'score'), pc = byName(sum, 'pc'), st = byName(sum, 'strokes');
+    const scorers = byName(sum, 'scorers'), cards = byName(sum, 'cards');
+    const perTeam = (lists, fmt) => lists.map((l, i) => `<div class="adm-vt"><small>${esc(names[i])}</small>${l.length ? l.map(fmt).join(' ') : '<span class="hint">–</span>'}</div>`).join('');
+    return `<div class="adm-vcard ${v === x ? 'used' : ''}">
+      <div class="adm-vh"><b class="ell">${esc(v.email)}</b>${v === x ? '<span class="adm-pill add">compte</span>' : ''}</div>
+      ${row('score', 'Score', `<strong class="num">${sc[0]}-${sc[1]}</strong>`)}
+      ${row('scorers', 'Buteurs', perTeam(scorers, (n) => `<b class="num">${esc(n)}</b>`))}
+      ${row('cards', 'Cartons', perTeam(cards, chip))}
+      ${row('pc', 'PC', `<span class="num">${pc[0]}-${pc[1]}</span>`)}
+      ${row('strokes', 'Strokes', `<span class="num">${st[0]}-${st[1]}</span>`)}
+      <button class="btn block ${v === x ? '' : 'primary'}" data-action="admin-keep" data-id="${esc(v.id)}">Garder cette version</button>
+    </div>`;
+  };
+  return `<div class="adm-h">${x.versions.length} versions différentes</div>
+    <div class="adm-note warn">Les arbitres ne sont pas d'accord sur ${x.diff.map((f) => LBL[f]).join(', ')}. En attendant ton choix, la version la plus complète compte (« compte »).</div>
+    <div class="adm-vers">${x.versions.map(card).join('')}</div>`;
 }
 
 function adminMergePanel() {
@@ -1284,11 +1312,12 @@ function adminView() {
         </div>
       </div>`).join('') || empty('Aucun carton');
   } else {
-    const rows = A.list.filter((x) => x.season === A.season && (!A.team || x.m.teamA.name === A.team || x.m.teamB.name === A.team));
-    pre = '<button class="adm-tool" data-action="admin-add-open">+ Ajouter un match qui n\'a pas été encodé<span class="chev">›</span></button>';
+    const rows = A.list.filter((x) => x.season === A.season && (!A.team || x.m.teamA.name === A.team || x.m.teamB.name === A.team) && (!A.onlyConf || x.conflict));
+    pre = (A.onlyConf ? '<div class="adm-sel"><b>Matchs à vérifier</b><button class="adm-x" data-action="admin-conf-off" aria-label="Voir tous les matchs">✕</button></div>' : '')
+      + '<button class="adm-tool" data-action="admin-add-open">+ Ajouter un match qui n\'a pas été encodé<span class="chev">›</span></button>';
     body = rows.map((x) => {
       const [a, b] = adminScore(x.m);
-      const tag = x.excluded ? '<span class="adm-pill excl">exclu</span>' : x.added ? '<span class="adm-pill add">ajouté</span>' : x.fixes.length ? '<span class="adm-pill fix">corrigé</span>' : '';
+      const tag = x.excluded ? '<span class="adm-pill excl">exclu</span>' : x.conflict ? `<span class="adm-pill conf">${x.versions.length} versions</span>` : x.added ? '<span class="adm-pill add">ajouté</span>' : x.fixes.length ? '<span class="adm-pill fix">corrigé</span>' : '';
       return `
       <div class="adm-row adm-match click ${x.excluded ? 'excluded' : ''}" data-action="admin-edit" data-id="${esc(x.id)}">
         <span class="adm-date num">${dm(x.day)}</span>
@@ -1307,6 +1336,8 @@ function adminView() {
     </div>
     ${A.team ? `<div class="adm-sel">${badge(A.team)}<b class="ell">${esc(A.team)}</b><button class="adm-x" data-action="admin-team" data-team="" aria-label="Revenir à toutes les équipes">✕</button></div>` : ''}
     ${kpis}
+    ${(() => { const n = A.list.filter((x) => x.season === A.season && x.conflict).length;
+      return n && !A.onlyConf ? `<button class="adm-alert" data-action="admin-conf"><b>${n} match${n > 1 ? 's' : ''} à vérifier</b><span>Deux arbitres n'ont pas encodé la même chose</span><span class="chev">›</span></button>` : ''; })()}
     <div class="seg adm-tabs">${tabs.map(([k, l]) => `<button data-action="admin-tab" data-v="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('')}</div>
     ${A.fixesOk === false ? '<div class="adm-note warn">Corrections indisponibles : lance d\'abord admin-corrections.sql dans Supabase.</div>' : ''}
     ${pre}
@@ -1494,7 +1525,7 @@ async function readNamesFile(f) {
 
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 62;
+const APP_VERSION = 63;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }
@@ -2391,6 +2422,14 @@ const actions = {
   'admin-edit': (d) => { adminState.edit = d.id; adminState.form = null; adminState.editInfo = false; render(); window.scrollTo(0, 0); },
   'admin-edit-close': () => { adminState.edit = null; adminState.form = null; render(); },
   'admin-undo': (d) => { if (d.id) adminUndoFix(d.id); },
+  'admin-conf': () => { adminState.onlyConf = true; adminState.tab = 'matchs'; render(); },
+  'admin-conf-off': () => { adminState.onlyConf = false; render(); },
+  'admin-keep': async (d) => {
+    const x = adminState.list.find((y) => y.id === adminState.edit);
+    if (!x?.versions) return;
+    for (const v of x.versions) if (v.id !== d.id) await adminAddFix('exclude', v.id, { reason: 'doublon' });
+    adminState.edit = d.id; render(); toast('Version gardée, les autres sont exclues des stats');
+  },
   'admin-exclude': () => adminAddFix('exclude', adminState.edit, {}),
   'admin-merge': () => { adminState.merge = !adminState.merge; render(); },
   'admin-merge-to': async (d) => { for (const from of JSON.parse(d.from)) await adminAddFix('rename', null, { from, to: d.to }); },
