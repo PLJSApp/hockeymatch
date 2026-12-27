@@ -627,7 +627,7 @@ function newMatchView() {
     ${em ? '' : `<button class="btn outline block import-btn" data-action="cal-open">${ICON.calendar} Choisir dans le calendrier hockey.be</button>`}
     ${d.info ? `
       <div class="panel info-card">
-        <div class="info-teams">${logoImg(d.info.logoA)}<b>${esc(d.teamAName)}</b><span class="hint">vs</span><b>${esc(d.teamBName)}</b>${logoImg(d.info.logoB)}</div>
+        <div class="info-teams">${logoImg(d.info.logoA, 'logo', d.teamAName)}<b>${esc(d.teamAName)}</b><span class="hint">vs</span><b>${esc(d.teamBName)}</b>${logoImg(d.info.logoB, 'logo', d.teamBName)}</div>
         <span class="hint">${esc(Cal.dayLabel(d.info.date))} · ${esc(d.info.time)}</span>
         <span class="hint">${esc(d.info.pool)}</span>
         ${d.info.venue ? `<span class="hint">${esc(d.info.venue)}</span>` : ''}
@@ -888,8 +888,8 @@ document.addEventListener('input', (e) => {
 
 // MARK: - Calendrier
 
-function logoImg(url, cls = 'logo') {
-  return url ? `<img class="${cls}" src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
+function logoImg(url, cls = 'logo', team = '') {
+  return Colors.logoTag(url, team, cls);
 }
 
 function saveCalFilter() {
@@ -947,8 +947,8 @@ function calendarSheetBody(s) {
       <button class="cal-row" data-action="cal-pick" data-i="${i}">
         <span class="cal-time num">${esc(m.time || '–')}</span>
         <span class="cal-main">
-          <span class="cal-team">${logoImg(m.logoA, 'logo sm')}${esc(m.a)}</span>
-          <span class="cal-team">${logoImg(m.logoB, 'logo sm')}${esc(m.b)}</span>
+          <span class="cal-team">${logoImg(m.logoA, 'logo sm', m.a)}${esc(m.a)}</span>
+          <span class="cal-team">${logoImg(m.logoB, 'logo sm', m.b)}${esc(m.b)}</span>
           <small>${esc(m.pool.replace(/ (Indoor|Outdoor)/, ''))}${m.venue ? ' · ' + esc(Cal.shortVenue(m.venue)) : ''}</small>
         </span>
       </button>`;
@@ -1525,7 +1525,7 @@ async function readNamesFile(f) {
 
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 65;
+const APP_VERSION = 66;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }
@@ -1704,7 +1704,7 @@ function teamInfoHtml(m, key, now) {
   }).join('');
   return `
     <div class="lv-card">
-      <span class="lv-name">${logoImg(logo, 'logo md')}${esc(team.name)}</span>
+      <span class="lv-name">${logoImg(logo, 'logo md', team.name)}${esc(team.name)}</span>
       ${M.gkIsOut(m, team.id) ? '<span class="lv-nogk">Sans gardien</span>' : ''}
       <span class="lv-score num">${score}</span>
       ${hidden > 0 ? `<span class="lv-more">+${hidden} but${hidden > 1 ? 's' : ''} (Timeline)</span>` : ''}

@@ -348,8 +348,12 @@ function connect() {
 function logo(url, name, color) {
   const initials = (Colors.clubOf(name) || name).split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   const fallback = `<span class="sv-logo sv-initials" style="background:${color}">${esc(initials)}</span>`;
-  if (!url) return fallback;
-  return `<img class="sv-logo" src="${esc(url)}" alt="" referrerpolicy="no-referrer" onerror="this.outerHTML='${fallback.replace(/'/g, '&#39;').replace(/"/g, '&quot;')}'">`;
+  // Logo net (27/12/2026) : copie 200 px du dépôt, sinon original hockey.be ; repli sur l'adresse reçue puis les initiales
+  const { src, fallback: fb } = Colors.bestLogo(url, name);
+  if (!src) return fallback;
+  const last = `this.outerHTML='${fallback.replace(/'/g, '&#39;').replace(/"/g, '&quot;')}'`;
+  const onerr = fb ? `if(this.dataset.fb&&!this.dataset.t){this.dataset.t=1;this.src=this.dataset.fb}else{${last}}` : last;
+  return `<img class="sv-logo" src="${esc(src)}"${fb ? ` data-fb="${esc(fb)}"` : ''} alt="" referrerpolicy="no-referrer" onerror="${onerr}">`;
 }
 
 function cardChip(type) {
@@ -629,6 +633,7 @@ app.addEventListener('click', async (e) => {
 // MARK: - Démarrage
 
 connect();
+Colors.loadClubColors().then(() => render()).catch(() => {}); // copies des logos (nettes)
 load();
 setInterval(load, 30000);
 setInterval(() => { if (ui.snap) render(); }, 500);

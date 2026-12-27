@@ -13,8 +13,8 @@ export const ORIGIN_TAG = { pc: 'PC', stroke: 'PS' };
 export const ballIcon = (origin) => (ORIGIN_TAG[origin] ? `<span class="ballt ${origin}">${BALL}<b>${ORIGIN_TAG[origin]}</b></span>` : BALL);
 const balls = (origins) => (origins.length <= 4 ? origins.map(ballIcon).join('') : `${BALL}<span class="ballx">×${origins.length}</span>`);
 export const EV_COLORS = { cardGreen: '#1E9E55', cardYellow: '#E0B100', cardRed: '#D3392C' };
-function logoImg(url, cls = 'logo') {
-  return url ? `<img class="${cls}" src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
+function logoImg(url, cls = 'logo', team = '') {
+  return Colors.logoTag(url, team, cls);
 }
 
 export function cardChips(c) {
@@ -26,7 +26,7 @@ export function cardChips(c) {
 export function rpBadge(url, teamName, color) {
   const club = Colors.clubOf(teamName) || teamName;
   const ini = club.split(/\s+/).filter(Boolean).map((x) => x[0]).join('').slice(0, 3).toUpperCase();
-  return `<span class="rp-badge" style="color:${color}"><span>${esc(ini)}</span>${logoImg(url, 'logo rp-logo')}</span>`;
+  return `<span class="rp-badge" style="color:${color}"><span>${esc(ini)}</span>${logoImg(url, 'logo rp-logo', teamName)}</span>`;
 }
 
 /// Liste des buteurs de chaque équipe, une balle par but (rapport et page des parents)

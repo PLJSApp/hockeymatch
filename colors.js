@@ -30,6 +30,25 @@ export function localLogo(team) {
 
 export function clubTable() { return table || {}; }
 
+// Logos nets (27/12/2026) : la copie du dépôt (200 px) d'abord ; sinon l'image d'origine de hockey.be
+// au lieu de sa réduction 48 px (« _48xAUTO_… »). En cas d'échec, on retombe sur l'adresse reçue.
+export function hiResLogo(url) {
+  return url ? url.replace(/\/_\d+xAUTO_[^/]+\//, '/') : url;
+}
+export function bestLogo(url, team) {
+  const local = team ? localLogo(team) : null;
+  const src = local || hiResLogo(url) || null;
+  return { src, fallback: url && url !== src ? url : null };
+}
+const escAttr = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/// <img> du logo, avec repli automatique : copie locale ou original -> adresse reçue -> rien
+export function logoTag(url, team, cls = 'logo', extra = '') {
+  const { src, fallback } = bestLogo(url, team);
+  if (!src) return '';
+  const onerr = fallback ? "if(this.dataset.fb&&!this.dataset.t){this.dataset.t=1;this.src=this.dataset.fb}else{this.remove()}" : 'this.remove()';
+  return `<img class="${cls}" src="${escAttr(src)}"${fallback ? ` data-fb="${escAttr(fallback)}"` : ''} alt="" loading="lazy" referrerpolicy="no-referrer" onerror="${onerr}"${extra}>`;
+}
+
 /// "Old Club U19B-1" -> "Old Club" (le dernier mot est la catégorie et le numéro d'équipe)
 export function clubOf(team) {
   const t = (team || '').trim();
