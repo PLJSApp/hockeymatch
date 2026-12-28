@@ -195,6 +195,8 @@ function parseRoute() {
   if (h.startsWith('#/edit/')) return { view: 'new', editId: decodeURIComponent(h.slice(7)) };
   if (h === '#/compte') return { view: 'account' };
   if (h === '#/admin') return { view: 'admin' };
+  if (h === '#/administration') return { view: 'administration' };
+  if (h === '#/admins') return { view: 'admins' };
   return { view: 'home' };
 }
 
@@ -422,6 +424,8 @@ function render() {
   else if (ui.route.view === 'new') app.innerHTML = newMatchView();
   else if (ui.route.view === 'account') app.innerHTML = accountView();
   else if (ui.route.view === 'admin') app.innerHTML = adminView();
+  else if (ui.route.view === 'administration') app.innerHTML = adminHubView();
+  else if (ui.route.view === 'admins') app.innerHTML = adminsView();
   else if (ui.route.view === 'live') {
     const m = currentMatch();
     app.innerHTML = m ? liveView(m) : '';
@@ -981,7 +985,7 @@ function checkAdmin() {
   adminState.ok = false;
   adminState.rows = adminState.list = null;
   if (!uid) return;
-  Sync.isAdmin().then((ok) => { adminState.ok = ok; if (ok && ui.route.view === 'account') render(); });
+  Sync.isAdmin().then((ok) => { adminState.ok = ok; if (ok && ['account', 'administration', 'admins'].includes(ui.route.view)) render(); });
 }
 async function loadAdmin() {
   adminState.loading = true; adminState.error = '';
@@ -1346,6 +1350,48 @@ function adminView() {
     <button class="btn block adm-xls" data-action="admin-xlsx">Exporter tout en Excel<small>Un onglet par tableau · toutes les saisons et toutes les équipes</small></button>`;
 }
 
+// Compte et administration réorganisés (28/12/2026)
+function acInitials(n) {
+  return String(n || '?').replace(/@.*/, '').split(/[\s._-]+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '?';
+}
+/// Ligne cliquable façon Réglages : attrs = 'href="…"' (lien) ou 'data-action="…"' (bouton)
+function acRow(attrs, title, sub = '', val = '', icon = '') {
+  const tag = attrs.startsWith('href') ? 'a' : 'button';
+  return `<${tag} class="rw" ${attrs}>${icon}<span class="tx">${title}${sub ? `<small>${sub}</small>` : ''}</span>${val ? `<span class="val">${val}</span>` : ''}<span class="chev" aria-hidden="true">›</span></${tag}>`;
+}
+const adminsState = { list: null, error: '', loading: false };
+function adminHubView() {
+  checkAdmin();
+  const head = `<div class="topbar"><div class="side"><a class="linkbtn" href="#/compte">${ICON.back} Compte</a></div><h1>Administration</h1><div class="side right"></div></div>`;
+  if (!adminState.ok) return `${head}<div class="empty">Réservé aux administrateurs généraux.</div>`;
+  if (!adminState.list && !adminState.loading && !adminState.error) loadAdmin();
+  const A = adminState;
+  const nConf = A.list ? A.list.filter((x) => x.season === A.season && x.conflict).length : null;
+  return `${head}
+    <span class="hint" style="padding:0 4px">Réservé aux administrateurs généraux de HockeyMatch.</span>
+    <div class="grp">
+      ${acRow('data-action="admin-open"', 'Stats des arbitres', 'Matchs, cartons, buts · export Excel', '', '<span class="ic" style="background:#17663E">▤</span>')}
+      ${acRow('data-action="admin-conf-open"', 'Matchs à vérifier', 'Doublons à départager', nConf === null ? '…' : String(nConf), '<span class="ic" style="background:#C93A33">⚑</span>')}
+      ${acRow('href="#/admins"', 'Admins généraux', 'Lecture seule · se gère dans Supabase', adminsState.list ? String(adminsState.list.length) : '', '<span class="ic" style="background:#6B4FA3">★</span>')}
+    </div>`;
+}
+function adminsView() {
+  checkAdmin();
+  const head = `<div class="topbar"><div class="side"><a class="linkbtn" href="#/administration">${ICON.back} Admin</a></div><h1>Admins généraux</h1><div class="side right"></div></div>`;
+  if (!adminState.ok) return `${head}<div class="empty">Réservé aux administrateurs généraux.</div>`;
+  if (!adminsState.list && !adminsState.loading && !adminsState.error) {
+    adminsState.loading = true;
+    Sync.adminsList().then((l) => { adminsState.list = l || []; }).catch((e) => { adminsState.error = /function|schema cache|not find/i.test(e.message) ? 'La liste n\'est pas encore installée : lance admins-liste.sql dans Supabase.' : e.message; })
+      .finally(() => { adminsState.loading = false; if (['admins', 'administration'].includes(ui.route.view)) render(); });
+  }
+  const rows = adminsState.error ? `<div class="rw-err">${esc(adminsState.error)}</div>`
+    : !adminsState.list ? '<div class="rw"><span class="hint">Chargement…</span></div>'
+      : adminsState.list.map((a) => `<div class="rw"><span class="me-av sm">${esc(acInitials(a.name || a.email))}</span><span class="tx">${esc(a.name || a.email)}<small>${esc(a.email)}${a.since ? ' · depuis le ' + new Date(a.since).toLocaleDateString('fr-BE') : ''}</small></span></div>`).join('');
+  return `${head}
+    <div class="grp">${rows}</div>
+    <span class="hint" style="padding:0 4px">Un admin général voit les stats de tous les arbitres et peut corriger les matchs${''}. Pour en nommer ou en retirer un, passe par le SQL Editor de Supabase (table hmm_admins). Garde cette liste très courte.</span>`;
+}
+
 function accountView() {
   checkAdmin();
   const s = Sync.state;
@@ -1354,21 +1400,22 @@ function accountView() {
   if (!s.available) {
     body = `<div class="panel"><b>Synchronisation indisponible</b><span class="hint">La bibliothèque Supabase ne s'est pas chargée. L'appli fonctionne quand même sur ce téléphone.</span></div>`;
   } else if (s.user) {
-    let status = 'Tout est synchronisé.';
-    if (!s.online) status = `Hors ligne. ${pending} modification(s) en attente d'envoi.`;
+    // Compte réorganisé (28/12/2026) : groupes de lignes ; l'administration a sa propre page
+    let status = 'Tout est synchronisé';
+    if (!s.online) status = `Hors ligne · ${pending} modification(s) en attente`;
     else if (s.syncing) status = 'Synchronisation en cours…';
-    else if (pending) status = `${pending} modification(s) en attente d'envoi.`;
+    else if (pending) status = `${pending} modification(s) en attente d'envoi`;
+    const who = s.user.email;
     body = `
-      <div class="panel">
-        <span class="hint">Connecté en tant que</span>
-        <b>${esc(s.user.email)}</b>
-        <span class="hint">${esc(status)}</span>
-        ${s.lastError ? `<span class="hint" style="color:var(--red-text)">${esc(s.lastError)}</span>` : ''}
+      <div class="grp">
+        <div class="me"><span class="me-av">${esc(acInitials(who))}</span>
+          <div class="me-tx"><b>${esc(who)}</b><small class="st ${!s.online || pending ? 'warn' : 'ok'}">● ${esc(status)}</small></div>
+          <button class="linkbtn me-sync" data-action="sync-now">Synchroniser</button></div>
+        ${s.lastError ? `<div class="rw-err">${esc(s.lastError)}</div>` : ''}
+        ${acRow('data-action="ask-password"', 'Mot de passe')}
       </div>
-      <button class="btn primary block" data-action="sync-now">Synchroniser maintenant</button>
-      <button class="btn block" data-action="ask-password">Changer mon mot de passe</button>
-      <button class="btn block" data-action="logout">Se déconnecter</button>
-      ${adminState.ok ? '<button class="btn block outline" data-action="admin-open">Administration · stats de tous les arbitres</button>' : ''}
+      ${adminState.ok ? `<div class="section-title">Administration</div>
+      <div class="grp">${acRow('href="#/administration"', 'Administration générale', 'Stats des arbitres, matchs à vérifier, admins', '', '<span class="ic" style="background:#1D4F91">★</span>')}</div>` : ''}
       <div class="hint" style="padding:0 4px">Tes matchs sont sauvegardés en ligne et retrouvés sur un autre téléphone en te connectant avec le même compte.</div>`;
   } else {
     body = `
@@ -1406,23 +1453,15 @@ function accountView() {
       </button>
     </div>
     <div class="hint" style="padding:0 4px">Les parents voient le chrono de la même façon que toi. Les temps de la timeline et du rapport restent en temps écoulé.</div>
-    <div class="section-title">Aide</div>
-    <div class="panel" style="padding:0;gap:0">
-      <a class="toggle-row" href="aide.html">
-        <span>Mode d'emploi<small class="hint" style="display:block;font-weight:500">Arbitrer, partager, page des parents, tableau iPad</small></span>
-        <span class="chev" aria-hidden="true">›</span>
-      </a>
-    </div>
-    <div class="section-title">Confidentialité</div>
-    <div class="panel" style="padding:0;gap:0">
-      <a class="toggle-row" href="confidentialite.html">
-        <span>Tes données et celles des joueurs<small class="hint" style="display:block;font-weight:500">Ce qui est enregistré, où, et combien de temps</small></span>
-        <span class="chev" aria-hidden="true">›</span>
-      </a>
+    <div class="section-title">Aide et confidentialité</div>
+    <div class="grp">
+      ${acRow('href="aide.html"', "Mode d'emploi", 'Arbitrer, partager, page des parents, tableau iPad')}
+      ${acRow('href="confidentialite.html"', 'Tes données et celles des joueurs', 'Ce qui est enregistré, où, et combien de temps')}
     </div>
     <div class="hint" style="padding:0 4px">Les noms des joueurs restent sur ce téléphone. Les matchs sont effacés 12 mois après leur date.</div>
     ${s.available && s.user ? `
-    <button class="btn danger block" data-action="ask-delete-account">Supprimer mon compte</button>` : ''}
+    <div class="grp"><button class="rw out" data-action="logout">Se déconnecter</button></div>
+    <button class="linkbtn del-link" data-action="ask-delete-account">Supprimer mon compte</button>` : ''}
     <div class="hint app-version" id="app-version">${versionLabel()}</div>`;
 }
 
@@ -1525,7 +1564,7 @@ async function readNamesFile(f) {
 
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 66;
+const APP_VERSION = 67;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }
@@ -2415,7 +2454,8 @@ const actions = {
     render();
   },
   'admin-open': () => { go('#/admin'); if (!adminState.list) loadAdmin(); },
-  'admin-back': () => { adminState.edit = null; adminState.addMatch = false; go('#/compte'); },
+  'admin-back': () => { adminState.edit = null; adminState.addMatch = false; go('#/administration'); },
+  'admin-conf-open': () => { adminState.onlyConf = true; adminState.tab = 'matchs'; go('#/admin'); if (!adminState.list) loadAdmin(); },
   'admin-reload': () => loadAdmin(),
   'admin-tab': (d) => { adminState.tab = d.v; render(); },
   'admin-team': (d) => { adminState.team = d.team || ''; adminState.tab = d.team ? 'matchs' : 'equipes'; render(); window.scrollTo(0, 0); },

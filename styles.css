@@ -1066,3 +1066,31 @@ body.suivi:has(.sv-rbar) { padding-bottom: 84px; }
 .adm-vchip { display: inline-flex; align-items: center; gap: 3px; margin-right: 6px; font-weight: 600; }
 .adm-vchip i { width: 8px; height: 11px; border-radius: 2px; display: inline-block; }
 .adm-vcard .btn { height: 40px; font-size: 14px; margin-top: 2px; }
+
+/* Compte et administration réorganisés (28/12/2026) */
+.grp { background: var(--card); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; }
+.rw { display: flex; align-items: center; gap: 12px; padding: 13px 14px; border: 0; border-top: 1px solid var(--line); background: none; width: 100%; font: inherit; font-size: 16px; color: var(--text); text-align: left; text-decoration: none; cursor: pointer; }
+.grp > .rw:first-child, .grp > .me + .rw, .grp > :first-child { border-top: 0; }
+.rw .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rw small { color: var(--text-3); font-size: 13px; font-weight: 500; }
+.rw .val { color: var(--text-3); font-size: 14px; flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rw .chev { color: #B4BCC6; font-size: 20px; flex: none; }
+.rw .ic { width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 15px; flex: none; color: #fff; }
+.rw.out { justify-content: center; color: var(--red-text); font-weight: 600; }
+.rw.add { color: #1D4F91; font-weight: 600; }
+.rw .club-logo { width: 34px; height: 34px; }
+.rw-edit { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-top: 1px solid var(--line); }
+.rw-err { padding: 8px 14px; color: var(--red-text); font-size: 13.5px; border-top: 1px solid var(--line); }
+.me { display: flex; align-items: center; gap: 12px; padding: 14px; border-bottom: 1px solid var(--line); }
+.me + .rw, .me + .rw-err { border-top: 0; }
+.me-av { width: 46px; height: 46px; border-radius: 50%; background: #0B1F3A; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; flex: none; }
+.me-av.sm { width: 34px; height: 34px; font-size: 13px; }
+.me-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.me-tx b { font-size: 18px; overflow-wrap: anywhere; }
+.me-tx small { color: var(--text-3); font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
+.me-tx .st.ok { color: #17663E; font-weight: 600; }
+.me-tx .st.warn { color: #A3540B; font-weight: 600; }
+.me-sync { font-weight: 600; flex: none; }
+.del-link { align-self: center; color: var(--red-text); font-size: 14px; }
+.diag { padding: 0 4px; }
+.diag pre { white-space: pre-wrap; font-size: 12px; margin: 6px 0 0; }
