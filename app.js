@@ -197,6 +197,7 @@ function parseRoute() {
   if (h === '#/admin') return { view: 'admin' };
   if (h === '#/administration') return { view: 'administration' };
   if (h === '#/admins') return { view: 'admins' };
+  if (h === '#/page-club') return { view: 'clubpage' };
   return { view: 'home' };
 }
 
@@ -426,6 +427,7 @@ function render() {
   else if (ui.route.view === 'admin') app.innerHTML = adminView();
   else if (ui.route.view === 'administration') app.innerHTML = adminHubView();
   else if (ui.route.view === 'admins') app.innerHTML = adminsView();
+  else if (ui.route.view === 'clubpage') app.innerHTML = clubPageView();
   else if (ui.route.view === 'live') {
     const m = currentMatch();
     app.innerHTML = m ? liveView(m) : '';
@@ -1375,6 +1377,22 @@ function adminHubView() {
       ${acRow('href="#/admins"', 'Admins généraux', 'Lecture seule · se gère dans Supabase', adminsState.list ? String(adminsState.list.length) : '', '<span class="ic" style="background:#6B4FA3">★</span>')}
     </div>`;
 }
+// Page « En direct » du club : un lien permanent, déplacé du partage d'un match vers Compte (28/12/2026)
+function clubPageView() {
+  return `<div class="topbar"><div class="side"><a class="linkbtn" href="#/compte">${ICON.back} Compte</a></div><h1>Page En direct</h1><div class="side right"></div></div>
+    <div class="panel" style="align-items:center;text-align:center">
+      <b>Page « En direct » du club</b>
+      <span class="hint">Elle montre tous les matchs du club partagés en ce moment (option « Afficher sur la page du club » dans Partager). Les parents la scannent une fois et l'ajoutent à leur écran d'accueil : ils retrouvent ensuite chaque match tout seuls.</span>
+      <div class="qr" role="img" aria-label="QR code de la page En direct du club">${qrSvg(Sync.clubUrl())}</div>
+      <div class="share-url">${esc(Sync.clubUrl())}</div>
+      <div class="row2" style="width:100%">
+        <button class="btn primary" data-action="share-club-copy">Copier le lien</button>
+        <button class="btn outline" data-action="share-club-send">Envoyer…</button>
+      </div>
+    </div>
+    <span class="hint" style="padding:0 4px">À mettre une fois dans le groupe WhatsApp des parents ou sur une affiche au club. Le lien ne change jamais.</span>`;
+}
+
 function adminsView() {
   checkAdmin();
   const head = `<div class="topbar"><div class="side"><a class="linkbtn" href="#/administration">${ICON.back} Admin</a></div><h1>Admins généraux</h1><div class="side right"></div></div>`;
@@ -1444,6 +1462,8 @@ function accountView() {
       <div class="side right"></div>
     </div>
     ${body}
+    ${s.available && s.user ? `<div class="section-title">Pour les parents</div>
+    <div class="grp">${acRow('href="#/page-club"', 'Page « En direct » du club', 'Tous les matchs du club en direct · à donner une fois aux parents', '', '<span class="ic" style="background:#C93A33">●</span>')}</div>` : ''}
     ${namesSection()}
     <div class="section-title">Réglages</div>
     <div class="panel" style="padding:0;gap:0">
@@ -1564,7 +1584,7 @@ async function readNamesFile(f) {
 
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 67;
+const APP_VERSION = 68;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }
@@ -2397,7 +2417,7 @@ function renderSheet() {
               <button class="btn outline" data-action="share-send">Envoyer…</button>
             </div>
           </div>
-          <div class="section-title">Ce que voient les spectateurs</div>
+          ${board ? '' : `<div class="section-title">Ce que voient les spectateurs</div>
           <div class="panel" style="padding:0;gap:0">
             ${check('showCards', 'Cartons et suspensions')}
             ${check('showPC', 'Penalty corners et strokes')}
@@ -2405,16 +2425,7 @@ function renderSheet() {
               <span>Afficher sur la page du club<small class="hint" style="display:block;font-weight:500">Visible par tous sur la page « En direct »</small></span><span class="switch ${sh.clubPage !== false ? 'on' : ''}"></span>
             </button>
           </div>
-          ${sh.clubPage !== false ? `
-          <div class="panel" style="align-items:center;text-align:center">
-            <b>Page « En direct » du club</b>
-            <span class="hint">Les parents scannent une fois et l'ajoutent à leur écran d'accueil.</span>
-            <div class="qr" role="img" aria-label="QR code de la page En direct du club">${qrSvg(Sync.clubUrl())}</div>
-            <div class="row2" style="width:100%">
-              <button class="btn primary" data-action="share-club-copy">Copier le lien</button>
-              <button class="btn outline" data-action="share-club-send">Envoyer…</button>
-            </div>
-          </div>` : ''}
+          ${sh.clubPage !== false ? '<span class="hint" style="padding:0 4px">Le lien de la page « En direct » du club se trouve dans Compte ▸ Page En direct du club : à donner une fois aux parents, en début de saison.</span>' : ''}`}
           <div class="hint" style="padding:0 4px">Les joueurs apparaissent uniquement par leur numéro. Le lien expire 24 h après la dernière action sur le match.</div>
           <div class="pill live" style="justify-content:center;padding:10px"><span class="dot"></span><span id="share-viewers">${viewersLabel()}</span></div>
           <button class="btn danger block" data-action="share-stop">Arrêter le partage</button>
