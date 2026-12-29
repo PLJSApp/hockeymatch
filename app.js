@@ -570,7 +570,9 @@ setInterval(() => {
 function shortDay(iso) {
   const [y, mo, d] = iso.split('-').map(Number);
   const dt = new Date(y, mo - 1, d);
-  const s = dt.toLocaleDateString('fr-BE', { weekday: 'short', day: 'numeric', month: dt.getFullYear() === new Date().getFullYear() ? 'short' : undefined, year: dt.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+  // Jour + mois toujours ; l'année seulement si le match est à plus de 6 mois (ou passé depuis plus de 6 mois)
+  const far = Math.abs(dt - new Date()) > 183 * 864e5;
+  const s = dt.toLocaleDateString('fr-BE', { weekday: 'short', day: 'numeric', month: 'short', ...(far ? { year: 'numeric' } : {}) });
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
@@ -1584,7 +1586,7 @@ async function readNamesFile(f) {
 
 // Numéro de version affiché en bas de l'écran Compte.
 // À changer à chaque mise en ligne, en même temps que CACHE dans sw.js (même numéro).
-const APP_VERSION = 68;
+const APP_VERSION = 69;
 function versionLabel() {
   return `HockeyMatch Web · version ${APP_VERSION}`;
 }
